@@ -1,0 +1,29 @@
+{
+  "name": "azyria-site",
+  "version": "1.0.0",
+  "description": "",
+  "main": "config.js",
+  "scripts": {
+    "build": "npx @tailwindcss/cli -i src/css/input.css -o dist/styles.css --minify && node scripts/copy.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AzyriaSound/aziria-site.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/AzyriaSound/aziria-site/issues"
+  },
+  "homepage": "https://github.com/AzyriaSound/aziria-site#readme",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "@tailwindcss/cli": "^4.3.5",
+    "jszip": "^3.10.2"
+  },
+  "devDependencies": {
+    "tailwindcss": "^4.3.5"
+  }
+}

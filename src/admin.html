@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Backoffice — Note Sintetiche</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js"></script>
+</head>
+<body>
+
+<header class="px-5 pb-4 max-w-4xl mx-auto flex items-start justify-between gap-3" style="padding-top:calc(1.5rem + env(safe-area-inset-top))">
+  <div>
+    <p class="text-xs tracking-widest text-violet-300 uppercase">Azyria · Backoffice</p>
+    <h1 class="text-3xl font-extrabold tracking-tight">Note Sintetiche</h1>
+  </div>
+  <div class="flex gap-2 shrink-0">
+    <a href="/" class="chip" style="background:var(--card2)">← Sito</a>
+    <button id="logout" class="chip" style="background:var(--card2)" hidden>Logout</button>
+  </div>
+</header>
+
+<main class="max-w-4xl mx-auto px-4">
+
+  <!-- Login -->
+  <section id="login-section">
+    <div class="rounded-2xl p-6 bg-[var(--card)] border border-zinc-800 max-w-md mx-auto mt-10">
+      <h2 class="text-xl font-bold">Accesso riservato</h2>
+      <p class="text-sm text-zinc-400 mt-1">Inserisci le credenziali dell'utente admin.</p>
+      <form id="login-form" class="mt-4">
+        <label class="lbl" for="email">Email</label>
+        <input type="email" id="email" class="fld" placeholder="tua@email.it" required autocomplete="email">
+        <label class="lbl" for="password">Password</label>
+        <input type="password" id="password" class="fld" placeholder="••••••••" required autocomplete="current-password">
+        <button type="submit" class="mt-5 w-full bg-[var(--accent)] text-black font-extrabold rounded-full py-3 active:scale-95 transition">Accedi</button>
+      </form>
+      <p id="login-error" class="text-red-400 text-sm mt-3"></p>
+    </div>
+  </section>
+
+  <!-- Backoffice -->
+  <section id="admin-section" hidden>
+    <p class="rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs p-3 mt-4">
+      Area riservata. Solo gli utenti in <code>admins</code> possono accedere. Le policy RLS proteggono i dati.
+    </p>
+
+    <section class="mt-6" aria-labelledby="h-limbo">
+      <h2 id="h-limbo" class="text-xl font-bold">Nuovi Caricamenti / Limbo <span id="limboN" class="tag"></span></h2>
+      <p class="text-sm text-zinc-400 mt-1">Brani ricevuti e non ancora pubblicati. Profilali e pubblicali nel catalogo.</p>
+
+      <div class="grid sm:grid-cols-2 gap-3 mt-3">
+        <label class="rounded-2xl border-2 border-dashed border-zinc-700 p-4 text-center cursor-pointer hover:border-[var(--accent)] transition">
+          <span class="font-bold block">⬆ Carica ZIP / MP3 / JSON</span>
+          <span class="text-xs text-zinc-400">Pacchetto ZIP con MP3 + JSON (lyrics, storytelling, tag) o file singoli</span>
+          <input type="file" id="zip-input" accept=".zip" class="sr-only">
+        </label>
+        <button id="drive-btn" class="rounded-2xl border-2 border-dashed border-zinc-700 p-4 text-center hover:border-violet-400 transition">
+          <span class="font-bold block">☁ Importa da Google Drive</span>
+          <span class="text-xs text-zinc-400">Simulato: serve la Drive API lato server</span>
+        </button>
+      </div>
+
+      <p id="upload-status" class="text-sm text-zinc-400 mt-3"></p>
+
+      <ul id="limbo" class="space-y-2 mt-4"></ul>
+      <p id="limboEmpty" class="hidden text-zinc-500 text-center py-6">Il Limbo è vuoto.</p>
+
+      <details class="mt-3 text-xs text-zinc-400">
+        <summary class="cursor-pointer">Formato JSON accettato</summary>
+        <pre class="mt-2 bg-[var(--card)] rounded-lg p-3 overflow-x-auto">{"title":"Titolo","lyrics_it":"…","lyrics_en":"…","story":"…","tags":["Mystic","House"]}</pre>
+        <p class="mt-1">Il JSON si abbina all'MP3 con lo stesso nome file (es. brano.mp3 + brano.json).</p>
+      </details>
+    </section>
+  </section>
+</main>
+
+<!-- Wizard profilazione -->
+<div id="wiz" class="hidden fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center" onclick="if(event.target===this)closeWiz()">
+  <form onsubmit="publish(event)" role="dialog" aria-modal="true" aria-labelledby="wTitle" class="up bg-[var(--card)] w-full sm:max-w-xl max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
+    <div class="flex justify-between items-center">
+      <h3 id="wTitle" class="text-xl font-extrabold">Profila Brano</h3>
+      <button type="button" onclick="closeWiz()" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button>
+    </div>
+    <p id="wFile" class="text-xs text-zinc-400"></p>
+    <button type="button" onclick="demoFill()" class="text-xs text-violet-300 underline underline-offset-2 mt-1">Compila con dati d'esempio</button>
+
+    <div class="flex gap-4 items-end mt-3">
+      <img id="wImg" alt="Anteprima copertina" class="w-28 h-28 object-cover rounded-xl bg-zinc-800 shrink-0">
+      <div class="flex-1">
+        <label class="lbl" style="margin-top:0" for="wCov">Copertina (immagine quadrata)</label>
+        <input id="wCov" type="file" accept="image/*" class="text-xs w-full" onchange="pickCover(this)">
+      </div>
+    </div>
+
+    <label class="lbl" for="wT">Titolo</label>
+    <input id="wT" required class="fld">
+
+    <label class="lbl" for="wLi">Lyrics (italiano)</label>
+    <textarea id="wLi" rows="5" class="fld"></textarea>
+
+    <label class="lbl" for="wLe">Lyrics (traduzione inglese, facoltativa)</label>
+    <textarea id="wLe" rows="4" class="fld"></textarea>
+
+    <label class="lbl" for="wS">Storytelling (ispirazione e storia)</label>
+    <textarea id="wS" rows="4" class="fld"></textarea>
+
+    <fieldset class="mt-4">
+      <legend class="lbl" style="margin-top:0">Tag / Generi (almeno uno)</legend>
+      <div id="wTags" class="flex flex-wrap gap-2 mt-2"></div>
+    </fieldset>
+
+    <button type="submit" class="mt-5 w-full bg-[var(--accent)] text-black font-extrabold rounded-full py-3 active:scale-95 transition">Pubblica nel Catalogo</button>
+  </form>
+</div>
+
+<div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 z-[60] bg-white text-black font-medium rounded-full px-5 py-3 text-sm shadow-lg max-w-[90vw] text-center" style="bottom:calc(120px + env(safe-area-inset-bottom))"></div>
+
+<script type="module" src="/js/admin.js"></script>
+</body>
+</html>

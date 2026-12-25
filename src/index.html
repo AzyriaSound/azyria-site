@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Azyria · Note Sintetiche</title>
+  <meta name="description" content="Catalogo dei brani di Azyria. Ascolto libero, download e brani su misura.">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="preconnect" href="https://ilulxdyvuqarfiqlteex.supabase.co" crossorigin>
+</head>
+<body>
+
+<header class="px-5 pb-4 max-w-4xl mx-auto flex items-start justify-between gap-3" style="padding-top:calc(1.5rem + env(safe-area-inset-top))">
+  <div>
+    <p class="text-xs tracking-widest text-violet-300 uppercase">Azyria presenta</p>
+    <h1 class="text-3xl font-extrabold tracking-tight">Note Sintetiche</h1>
+  </div>
+  <a href="/admin.html" class="chip shrink-0" style="background:var(--card2)">⚙ Backoffice</a>
+</header>
+
+<div id="pub" class="max-w-4xl mx-auto px-4">
+  <aside class="rounded-2xl p-4 flex items-center gap-3" style="background:linear-gradient(120deg,#4c1d95,#0b6b3a)">
+    <span class="text-3xl" aria-hidden="true">📱</span>
+    <div class="flex-1"><p class="font-bold">Presto l’App Mobile ultra‑leggera</p><p class="text-sm text-white/80">Tutti i brani, offline e senza pubblicità. Iscriviti alla community per saperlo per primo.</p></div>
+    <a href="#community" class="shrink-0 bg-white text-black font-bold rounded-full px-4 py-2 text-sm">Avvisami</a>
+  </aside>
+
+  <section class="mt-8" aria-labelledby="h-brani">
+    <div class="flex items-center justify-between gap-3">
+      <div><h2 id="h-brani" class="text-xl font-bold">Il catalogo</h2><p id="count" class="text-xs text-zinc-400"></p></div>
+      <button id="play-all" class="bg-[var(--accent)] text-black font-extrabold rounded-full px-5 py-3 flex items-center gap-2 active:scale-95 transition shadow-lg shadow-green-900/40">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Play All
+      </button>
+    </div>
+    <div class="flex items-center gap-2 mt-4">
+      <div id="filters" class="flex gap-2 overflow-x-auto noscroll pb-1 flex-1" role="group" aria-label="Filtra per tag"></div>
+    </div>
+    <div id="catalog" class="grid gap-4 md:grid-cols-2 mt-4"></div>
+    <p id="empty" class="hidden text-zinc-500 text-center py-10">Nessun brano corrisponde ai filtri selezionati.</p>
+  </section>
+
+  <section class="mt-10 rounded-2xl p-5 border border-[var(--accent)]/40 bg-[var(--accent)]/5" aria-labelledby="h-copy">
+    <h2 id="h-copy" class="font-bold text-[var(--accent)]">© Ascolto gratuito · Attribuzione ad Azyria</h2>
+    <p class="text-sm text-zinc-300 mt-2 leading-relaxed">L’ascolto è <strong>libero e gratuito</strong>, previa <strong>attribuzione esplicita del valore ad “Azyria”</strong>. Per usi commerciali o remix scrivi prima tramite il modulo eventi.</p>
+  </section>
+
+  <section id="sostieni" class="mt-10" aria-labelledby="h-sost">
+    <h2 id="h-sost" class="text-xl font-bold">Sostieni il progetto</h2>
+    <div class="grid gap-3 sm:grid-cols-2 mt-3">
+      <article class="rounded-2xl p-5 bg-[var(--card)] border border-zinc-800">
+        <p class="text-3xl font-extrabold text-[var(--accent)]">1 €</p><h3 class="font-bold">Scarica un brano</h3>
+        <p class="text-sm text-zinc-400 mt-1">Sblocca il download dell’MP3 del brano scelto.</p>
+        <label class="sr-only" for="dlSong">Brano</label><select id="dlSong" class="fld mt-3 text-sm"></select>
+        <button id="donate-1" class="mt-3 w-full bg-[var(--accent)] text-black font-bold rounded-full py-3">Dona 1 € e sblocca</button>
+      </article>
+      <article class="rounded-2xl p-5 bg-[var(--card)] border border-violet-500/40">
+        <p class="text-3xl font-extrabold text-[var(--violet)]">5 €</p><h3 class="font-bold">Canzone su misura</h3>
+        <p class="text-sm text-zinc-400 mt-1">Descrivi un’idea e ricevi un brano personalizzato.</p>
+        <button id="donate-5" class="mt-3 w-full bg-[var(--violet)] font-bold rounded-full py-3">Dona 5 €</button>
+      </article>
+    </div>
+  </section>
+</div>
+
+<footer class="mt-10 mb-4 text-center px-4">
+  <div class="inline-flex gap-6 rounded-2xl bg-[var(--card)] px-6 py-3" aria-label="Statistiche">
+    <div><p id="st-songs" class="text-2xl font-extrabold text-[var(--accent)] tabular-nums">0</p><p class="text-xs text-zinc-400">brani</p></div>
+    <div><p id="st-plays" class="text-2xl font-extrabold text-[var(--violet)] tabular-nums">0</p><p class="text-xs text-zinc-400">ascolti</p></div>
+  </div>
+  <p class="text-xs text-zinc-500 mt-2">Musica e testi di Azyria · creati con l’aiuto dell’IA</p>
+</footer>
+
+<!-- Player fisso -->
+<div class="fixed bottom-0 inset-x-0 z-30 bg-[#15151bf2] backdrop-blur border-t border-zinc-800" style="padding-bottom:env(safe-area-inset-bottom)">
+  <div class="max-w-4xl mx-auto px-3 py-2">
+    <div class="flex items-center gap-3">
+      <img id="pCover" alt="" class="w-12 h-12 rounded-lg bg-zinc-800 shrink-0 object-cover">
+      <div class="min-w-0 flex-1"><p id="pTitle" class="font-bold truncate">Scegli un brano</p><p id="pSub" class="text-xs text-zinc-400 truncate">Azyria · Note Sintetiche</p></div>
+      <button id="pPrev" aria-label="Brano precedente" class="p-2"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg></button>
+      <button id="pBtn" aria-label="Play" class="w-11 h-11 rounded-full bg-white text-black flex items-center justify-center"></button>
+      <button id="pNext" aria-label="Brano successivo" class="p-2"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+    </div>
+    <div class="flex items-center gap-2 mt-2 text-[11px] text-zinc-400 tabular-nums">
+      <span id="tNow" class="w-9 text-right">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Avanzamento"><span id="tDur" class="w-9">0:00</span>
+    </div>
+  </div>
+</div>
+
+<!-- Modale scheda brano -->
+<div id="modal" class="hidden fixed inset-0 z-40 bg-black/70 flex items-end sm:items-center justify-center">
+  <div role="dialog" aria-modal="true" aria-labelledby="mTitle" class="up bg-[var(--card)] w-full sm:max-w-xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
+    <div class="flex justify-between items-start"><div id="mTags" class="flex flex-wrap gap-1"></div><button id="mClose" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button></div>
+    <img id="mCover" alt="" class="w-full max-w-[280px] aspect-square object-cover rounded-2xl mx-auto mt-3 shadow-xl">
+    <h3 id="mTitle" class="text-2xl font-extrabold text-center mt-4"></h3><p class="text-center text-sm text-zinc-400">di Azyria</p>
+    <div class="flex justify-center mt-3"><button id="mPlay" class="bg-[var(--accent)] text-black font-bold rounded-full px-6 py-2 active:scale-95 transition">Ascolta</button></div>
+    <div class="mt-5 rounded-2xl p-4 border border-violet-500/40 bg-violet-500/10">
+      <h4 class="font-bold text-violet-300">Storytelling &amp; Ispirazione</h4><p id="mStory" class="text-sm text-zinc-200 mt-2 leading-relaxed whitespace-pre-wrap"></p>
+    </div>
+    <div class="flex items-center justify-between mt-5">
+      <h4 class="font-bold">Testo</h4>
+      <div class="flex rounded-full bg-[var(--card2)] p-1" role="group" aria-label="Lingua del testo">
+        <button id="lgIt" class="chip" style="padding:.3rem .9rem">Italiano</button><button id="lgEn" class="chip" style="padding:.3rem .9rem">English</button></div>
+    </div>
+    <pre id="mLyrics" class="mt-3 whitespace-pre-wrap text-zinc-200 leading-relaxed" style="font-family:inherit"></pre>
+    <div id="mDl" class="mt-4"></div>
+  </div>
+</div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

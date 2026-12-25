@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Grazie — Note Sintetiche</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="px-5 pb-4 max-w-4xl mx-auto" style="padding-top:calc(1.5rem + env(safe-area-inset-top))">
+    <p class="text-xs tracking-widest text-violet-300 uppercase">Azyria · Note Sintetiche</p>
+    <h1 class="text-3xl font-extrabold tracking-tight">Grazie!</h1>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4">
+    <p id="status" class="text-zinc-300 mt-4">Verifica del pagamento in corso...</p>
+
+    <!-- Download (kind='download') -->
+    <div id="download-section" class="hidden mt-6 rounded-2xl p-5 bg-[var(--card)] border border-zinc-800">
+      <p class="font-bold">Il tuo pagamento è confermato.</p>
+      <a id="download-link" href="#" target="_blank" rel="noopener"
+         class="mt-4 block text-center bg-[var(--accent)] text-black font-bold rounded-full py-3 active:scale-95 transition">
+        Scarica il brano
+      </a>
+      <p class="text-xs text-zinc-500 mt-2">Il link è valido 24 ore.</p>
+    </div>
+
+    <!-- Modulo brano su misura (kind='canzone') -->
+    <div id="request-section" class="hidden mt-6 rounded-2xl p-5 bg-[var(--card)] border border-violet-500/40">
+      <h2 class="text-xl font-bold text-[var(--violet)]">Descrivi la tua canzone</h2>
+      <p class="text-sm text-zinc-400 mt-1">Raccontaci l'idea, lo stile, il tema. Ti contatteremo via email.</p>
+      <form id="request-form" class="mt-4">
+        <label class="lbl" for="req-desc">Descrizione</label>
+        <textarea id="req-desc" rows="5" maxlength="1000" class="fld" required
+                  placeholder="Stile, tema, nomi, ricordi…"></textarea>
+        <button type="submit"
+                class="mt-4 w-full bg-[var(--violet)] font-bold rounded-full py-3 active:scale-95 transition">
+          Invia la richiesta
+        </button>
+      </form>
+      <p id="request-status" class="text-sm mt-3"></p>
+    </div>
+  </main>
+
+  <script type="module">
+    import { supabase } from '/js/api.js';
+
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get('session_id');
+    const statusEl = document.querySelector('#status');
+    const downloadSection = document.querySelector('#download-section');
+    const requestSection = document.querySelector('#request-section');
+    const downloadLink = document.querySelector('#download-link');
+    const requestForm = document.querySelector('#request-form');
+    const requestStatus = document.querySelector('#request-status');
+
+    if (!sessionId) {
+      statusEl.textContent = 'Sessione di pagamento mancante.';
+    } else {
+      let attempts = 0;
+      const maxAttempts = 15;
+
+      async function checkOrder() {
+        // Legge l'ordine direttamente dalla tabella (RLS: solo chi conosce session_id)
+        const { data: order } = await supabase
+          .from('orders')
+          .select('*')
+          .eq('stripe_session_id', sessionId)
+          .maybeSingle();
+
+        if (order && order.status === 'paid') {
+          statusEl.textContent = 'Pagamento confermato!';
+
+          if (order.kind === 'download') {
+            // Flusso download: chiedi il link firmato
+            downloadSection.classList.remove('hidden');
+            const { data: claimData, error: claimErr } = await supabase.functions.invoke('claim-download', {
+              body: { sessionId },
+            });
+            if (claimErr || claimData?.error) {
+              downloadLink.textContent = 'Errore nel recupero del link. Contatta il supporto.';
+              downloadLink.href = '#';
+            } else {
+              downloadLink.href = claimData.url;
+            }
+          } else if (order.kind === 'canzone') {
+            // Flusso brano su misura: mostra il modulo
+            requestSection.classList.remove('hidden');
+            requestForm.dataset.sessionId = sessionId;
+          }
+          return;
+        }
+
+        attempts++;
+        if (attempts < maxAttempts) {
+          setTimeout(checkOrder, 2000);
+        } else {
+          statusEl.textContent = 'Pagamento in elaborazione. Ricarica la pagina tra poco.';
+        }
+      }
+
+      checkOrder();
+    }
+
+    // Invio richiesta brano su misura
+    requestForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sessionId = requestForm.dataset.sessionId;
+      const desc = document.querySelector('#req-desc').value.trim();
+      if (!desc) return;
+
+      requestStatus.textContent = 'Invio in corso...';
+      const { data, error } = await supabase.functions.invoke('submit-request', {
+        body: { sessionId, description: desc },
+      });
+
+      if (error) {
+        requestStatus.textContent = 'Errore: ' + (error.message || 'sconosciuto');
+        return;
+      }
+      if (data?.error) {
+        requestStatus.textContent = 'Errore: ' + data.error;
+        return;
+      }
+
+      requestStatus.textContent = 'Richiesta inviata! Ti contatteremo presto.';
+      requestForm.reset();
+      requestForm.querySelector('button').disabled = true;
+    });
+  </script>
+</body>
+</html>
