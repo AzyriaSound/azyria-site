@@ -1,64 +1,399 @@
-// player.js — player audio basato su URL reali di Supabase Storage
-import { publicUrl } from './api.js';
+// player.js — riproduzione, coda, casuale, ripetizione e schermata "In riproduzione"
+import { publicUrl, supabase } from './api.js';
+import { hasPlayStatsConsent } from './consent.js';
+import { $, coverUrl, fmt, ICON, iconButton, readStore, setupDialog, show, songRow, toast, writeStore } from './ui.js';
 
+const STORE = 'azyria_player';
+const MIN_LISTEN_SECONDS = 30;
+
+let songs = [];
 let audio = null;
-let queue = [];
-let currentIndex = 0;
+let queue = []; // id dei brani, nell'ordine in cui suonano
+let base = []; // stesso contenuto nell'ordine originale, per quando si spegne il casuale
+let qi = -1;
+let shuffle = false;
+let repeat = 'off'; // off | all | one
+let resumeAt = 0; // punto da cui riprendere un brano ripristinato
 
-export function initPlayer() {
-  if (audio) return audio;
-  audio = new Audio();
-  audio.preload = 'metadata';
-  audio.addEventListener('ended', () => {
-    if (currentIndex < queue.length - 1) {
-      currentIndex++;
-      playTrack(queue[currentIndex]);
-    }
-  });
-  return audio;
+const find = (id) => songs.find((s) => s.id === id);
+export const currentSong = () => find(queue[qi]) ?? null;
+
+// --- Conteggio degli ascolti ---
+let visitorId = null;
+const recordedSongIds = new Set();
+// Ascolto in corso: brano in riproduzione, secondi effettivi, ultima posizione letta.
+let listen = { song: null, seconds: 0, lastTime: null, sent: false };
+
+function getVisitorId() {
+  visitorId ??= sessionStorage.getItem('azyria_visitor_id');
+  if (!visitorId) {
+    visitorId = crypto.randomUUID();
+    sessionStorage.setItem('azyria_visitor_id', visitorId);
+  }
+  return visitorId;
 }
 
-export function setQueue(songs) {
-  queue = songs;
-  currentIndex = 0;
+async function recordPlay(song) {
+  if (!hasPlayStatsConsent() || recordedSongIds.has(song.id)) return;
+  recordedSongIds.add(song.id);
+  try {
+    const { error } = await supabase.functions.invoke('record-play', {
+      body: { songId: song.id, visitorId: getVisitorId() },
+    });
+    if (error) throw error;
+  } catch (error) {
+    recordedSongIds.delete(song.id);
+    console.warn('Registrazione ascolto non riuscita:', error);
+  }
 }
 
-export function playTrack(song) {
-  if (!audio) initPlayer();
-  if (!song.stream_path) {
-    console.warn('Brano senza stream_path:', song.title);
+function startListen(song) {
+  listen = { song, seconds: 0, lastTime: null, sent: false };
+}
+
+// Somma solo l'avanzamento reale dell'audio: pause e salti non contano.
+function trackListen() {
+  if (!listen.song || listen.sent) return;
+
+  // Senza consenso non si conta nulla: si parte da zero quando viene dato.
+  if (!hasPlayStatsConsent()) {
+    startListen(listen.song);
     return;
   }
+  if (audio.seeking) {
+    listen.lastTime = null;
+    return;
+  }
+
+  const now = audio.currentTime;
+  // La velocità di riproduzione non deve gonfiare i secondi ascoltati.
+  if (listen.lastTime !== null && now > listen.lastTime) {
+    listen.seconds += (now - listen.lastTime) / audio.playbackRate;
+  }
+  listen.lastTime = now;
+
+  if (listen.seconds >= MIN_LISTEN_SECONDS) {
+    listen.sent = true;
+    recordPlay(listen.song);
+  }
+}
+
+// --- Coda ---
+function shuffled(list) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+// Avvia un elenco di brani. Con il casuale attivo il brano scelto resta il primo.
+export function playList(ids, start = 0, { random } = {}) {
+  if (!ids.length) return;
+  if (random !== undefined) shuffle = random;
+  base = [...ids];
+  if (shuffle) {
+    const first = random ? Math.floor(Math.random() * ids.length) : start;
+    queue = [ids[first], ...shuffled(ids.filter((_, i) => i !== first))];
+    start = 0;
+  } else {
+    queue = [...ids];
+  }
+  playAt(start);
+}
+
+export function playNext(id) {
+  if (qi < 0) { playList([id]); return; }
+  const here = base.indexOf(queue[qi]);
+  queue.splice(qi + 1, 0, id);
+  base.splice(here + 1, 0, id);
+  toast('Suonerà dopo questo brano');
+  changed();
+}
+
+export function enqueue(id) {
+  if (qi < 0) { playList([id]); return; }
+  queue.push(id);
+  base.push(id);
+  toast('Aggiunto alla coda');
+  changed();
+}
+
+function dropFromBase(id) {
+  const i = base.lastIndexOf(id);
+  if (i >= 0) base.splice(i, 1);
+}
+
+function removeAt(i) {
+  dropFromBase(queue.splice(i, 1)[0]);
+  if (i < qi) qi--;
+  changed();
+}
+
+function moveUp(i) {
+  [queue[i - 1], queue[i]] = [queue[i], queue[i - 1]];
+  if (!shuffle) base = [...queue];
+  changed();
+}
+
+function toggleShuffle() {
+  shuffle = !shuffle;
+  if (qi >= 0) {
+    const id = queue[qi];
+    if (shuffle) {
+      // I brani già suonati restano dove sono: si mescola solo ciò che viene dopo.
+      queue = [...queue.slice(0, qi + 1), ...shuffled(queue.slice(qi + 1))];
+    } else {
+      queue = [...base];
+      qi = Math.max(0, base.indexOf(id));
+    }
+  }
+  toast(shuffle ? 'Riproduzione casuale attiva' : 'Riproduzione in ordine');
+  changed();
+}
+
+function cycleRepeat() {
+  repeat = { off: 'all', all: 'one', one: 'off' }[repeat];
+  toast({ off: 'Ripetizione spenta', all: 'Ripeti tutta la coda', one: 'Ripeti questo brano' }[repeat]);
+  changed();
+}
+
+// --- Riproduzione ---
+function load(song) {
+  startListen(song);
+  resumeAt = 0;
   audio.src = publicUrl('stream', song.stream_path);
-  audio.play().catch(err => console.warn('Riproduzione bloccata:', err));
+  audio.playbackRate = Number($('#nSpeed').value);
+}
+
+function playAt(i) {
+  qi = (i + queue.length) % queue.length;
+  const song = currentSong();
+  if (!song) return;
+  load(song);
+  start();
+  changed();
+}
+
+const start = () => audio.play().catch((err) => {
+  // Cambiare brano in fretta interrompe il precedente: non è un errore.
+  if (err.name !== 'AbortError') console.warn('Riproduzione bloccata:', err);
+});
+
+let fallbackQueue = () => [];
+export function toggle() {
+  if (qi < 0) playList(fallbackQueue());
+  else if (audio.paused) start();
+  else audio.pause();
+}
+
+function next() {
+  if (qi < 0) toggle();
+  else playAt(qi + 1);
+}
+
+function previous() {
+  if (qi < 0) toggle();
+  else if (audio.currentTime > 3) audio.currentTime = 0;
+  else playAt(qi - 1);
+}
+
+function onEnded() {
+  if (repeat === 'one') {
+    startListen(currentSong());
+    audio.currentTime = 0;
+    start();
+  } else if (qi < queue.length - 1) playAt(qi + 1);
+  else if (repeat === 'all') playAt(0);
+}
+
+const seekTo = (seconds) => {
+  if (audio.duration) audio.currentTime = Math.max(0, Math.min(audio.duration, seconds));
+};
+
+// --- Memoria: alla visita successiva si ritrova la coda dov'era ---
+function remember() {
+  writeStore(STORE, {
+    queue, base, qi, shuffle, repeat, volume: audio.volume, time: Math.floor(audio.currentTime) || resumeAt,
+  });
+}
+
+function restore() {
+  const saved = readStore(STORE, null);
+  if (!saved || !Array.isArray(saved.queue) || !Array.isArray(saved.base)) return;
+  const id = saved.queue[saved.qi];
+  shuffle = !!saved.shuffle;
+  repeat = ['off', 'all', 'one'].includes(saved.repeat) ? saved.repeat : 'off';
+  if (saved.volume >= 0 && saved.volume <= 1) audio.volume = saved.volume;
+  // I brani tolti dal catalogo escono anche dalla coda.
+  if (!find(id)) return;
+  queue = saved.queue.filter(find);
+  base = saved.base.filter(find);
+  qi = saved.queue.slice(0, saved.qi).filter(find).length;
+  load(currentSong());
+  resumeAt = Number(saved.time) || 0;
+}
+
+// --- Schermo ---
+function paintPlaying() {
+  const playing = !audio.paused;
+  for (const id of ['#pBtn', '#nPlay']) {
+    $(id).innerHTML = playing ? ICON.pause : ICON.play;
+    $(id).setAttribute('aria-label', playing ? 'Pausa' : 'Play');
+  }
+}
+
+function paintTime() {
+  const { currentTime, duration } = audio;
+  const now = audio.readyState ? currentTime : resumeAt;
+  for (const id of ['#tNow', '#nNow']) $(id).textContent = now ? fmt(now) : '0:00';
+  for (const id of ['#tDur', '#nDur']) $(id).textContent = duration ? fmt(duration) : fmt(currentSong()?.duration_s);
+  for (const id of ['#seek', '#nSeek']) {
+    if (!$(id).matches(':active')) $(id).value = duration ? (now / duration) * 1000 : 0;
+  }
+}
+
+function paintSong() {
+  const song = currentSong();
+  $('#nEmpty').hidden = !!song;
+  $('#nBody').hidden = !song;
+  if (!song) return;
+  $('#pTitle').textContent = $('#nTitle').textContent = song.title;
+  $('#pSub').textContent = $('#nTags').textContent = (song.tags || []).join(' · ') || 'Azyria';
+  $('#pCover').src = $('#nCover').src = coverUrl(song);
+  document.querySelectorAll('#catalog article').forEach((card) =>
+    card.classList.toggle('playing', card.id === 'c' + song.id)
+  );
 
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: song.title,
       artist: 'Azyria',
       album: 'Note Sintetiche',
-      artwork: song.cover_path
-        ? [{ src: publicUrl('covers', song.cover_path), sizes: '800x800', type: 'image/jpeg' }]
-        : [],
-    });
-    navigator.mediaSession.setActionHandler('play', () => audio.play());
-    navigator.mediaSession.setActionHandler('pause', () => audio.pause());
-    navigator.mediaSession.setActionHandler('previoustrack', () => {
-      if (currentIndex > 0) { currentIndex--; playTrack(queue[currentIndex]); }
-    });
-    navigator.mediaSession.setActionHandler('nexttrack', () => {
-      if (currentIndex < queue.length - 1) { currentIndex++; playTrack(queue[currentIndex]); }
+      artwork: song.cover_path ? [{ src: coverUrl(song) }] : [],
     });
   }
 }
 
-export function playAll(songs) {
-  setQueue(songs);
-  if (songs.length > 0) playTrack(songs[0]);
+function paintQueue() {
+  $('#nShuffle').setAttribute('aria-pressed', shuffle);
+  $('#nRepeat').setAttribute('aria-pressed', repeat !== 'off');
+  $('#nRepeat').innerHTML = repeat === 'one' ? ICON.repeatOne : ICON.repeat;
+  $('#nRepeat').setAttribute('aria-label', { off: 'Ripeti: spento', all: 'Ripeti: tutta la coda', one: 'Ripeti: questo brano' }[repeat]);
+
+  const upcoming = queue.map((id, i) => ({ song: find(id), i })).slice(qi + 1);
+  $('#nQueue').replaceChildren(...upcoming.map(({ song, i }) => songRow(song, {
+    onPlay: () => playAt(i),
+    buttons: [
+      ...(i > qi + 1 ? [iconButton('up', `Sposta prima ${song.title}`, () => moveUp(i))] : []),
+      iconButton('remove', `Togli dalla coda ${song.title}`, () => removeAt(i)),
+    ],
+  })));
+  $('#nQueueEmpty').hidden = upcoming.length > 0;
+  $('#nClear').hidden = !upcoming.length;
 }
 
-export function togglePlay() {
-  if (!audio) return;
-  if (audio.paused) audio.play();
-  else audio.pause();
+function changed() {
+  paintSong();
+  paintQueue();
+  paintTime();
+  remember();
+  window.dispatchEvent(new CustomEvent('azyria:song'));
+}
+
+export function openNowPlaying() {
+  show($('#now'));
+}
+
+// Da chiamare quando il catalogo viene ridisegnato.
+export const markPlaying = () => $('#c' + CSS.escape(currentSong()?.id ?? '-'))?.classList.add('playing');
+
+export function setupPlayer(published, visibleIds) {
+  songs = published;
+  fallbackQueue = visibleIds;
+  audio = new Audio();
+  audio.preload = 'metadata';
+  setupDialog($('#now'));
+
+  audio.addEventListener('play', paintPlaying);
+  audio.addEventListener('pause', () => { paintPlaying(); remember(); });
+  audio.addEventListener('seeking', () => { listen.lastTime = null; });
+  audio.addEventListener('ended', onEnded);
+  audio.addEventListener('error', () => {
+    if (audio.src) toast('Brano non disponibile in questo momento');
+  });
+  audio.addEventListener('loadedmetadata', () => {
+    if (resumeAt) audio.currentTime = resumeAt;
+    resumeAt = 0;
+    paintTime();
+  });
+
+  let lastSaved = 0;
+  audio.addEventListener('timeupdate', () => {
+    trackListen();
+    paintTime();
+    if (Math.abs(audio.currentTime - lastSaved) > 5) {
+      lastSaved = audio.currentTime;
+      remember();
+    }
+  });
+
+  $('#nPrev').innerHTML = ICON.prev;
+  $('#nNext').innerHTML = ICON.next;
+  $('#nShuffle').innerHTML = ICON.shuffle;
+  for (const id of ['#pBtn', '#nPlay']) $(id).addEventListener('click', toggle);
+  for (const id of ['#pPrev', '#nPrev']) $(id).addEventListener('click', previous);
+  for (const id of ['#pNext', '#nNext']) $(id).addEventListener('click', next);
+  for (const id of ['#seek', '#nSeek']) {
+    $(id).addEventListener('change', (e) => seekTo((e.target.value / 1000) * audio.duration));
+  }
+  $('#nShuffle').addEventListener('click', toggleShuffle);
+  $('#nRepeat').addEventListener('click', cycleRepeat);
+  $('#nSpeed').addEventListener('change', (e) => { audio.playbackRate = Number(e.target.value); });
+  $('#nClear').addEventListener('click', () => {
+    queue.splice(qi + 1).forEach(dropFromBase);
+    changed();
+  });
+  $('#pOpen').addEventListener('click', openNowPlaying);
+
+  restore();
+  $('#nVolume').value = audio.volume * 100;
+  $('#nVolume').addEventListener('input', (e) => { audio.volume = e.target.value / 100; });
+  $('#nVolume').addEventListener('change', remember);
+  // Su iPhone il volume si regola solo con i tasti: il comando non farebbe nulla.
+  const probe = new Audio();
+  probe.volume = 0.5;
+  $('#nVolumeBox').hidden = probe.volume !== 0.5;
+
+  if ('mediaSession' in navigator) {
+    const actions = {
+      play: start,
+      pause: () => audio.pause(),
+      previoustrack: previous,
+      nexttrack: next,
+      seekto: (d) => seekTo(d.seekTime),
+      seekbackward: (d) => seekTo(audio.currentTime - (d.seekOffset || 10)),
+      seekforward: (d) => seekTo(audio.currentTime + (d.seekOffset || 10)),
+    };
+    for (const [name, handler] of Object.entries(actions)) {
+      try { navigator.mediaSession.setActionHandler(name, handler); } catch { /* non supportata */ }
+    }
+  }
+
+  // Tastiera: spazio per play e pausa, frecce per spostarsi di 10 secondi.
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest('input, textarea, select, button, a, summary, [contenteditable]')) return;
+    if (e.key === ' ') toggle();
+    else if (e.key === 'ArrowRight') seekTo(audio.currentTime + 10);
+    else if (e.key === 'ArrowLeft') seekTo(audio.currentTime - 10);
+    else return;
+    e.preventDefault();
+  });
+
+  paintPlaying();
+  paintSong();
+  paintQueue();
+  paintTime();
 }
