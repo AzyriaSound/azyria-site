@@ -24,6 +24,7 @@
     "jszip": "^3.10.2"
   },
   "devDependencies": {
+    "supabase": "^3.8.0",
     "tailwindcss": "^4.3.5"
   }
 }

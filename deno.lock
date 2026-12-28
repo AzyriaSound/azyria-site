@@ -1,0 +1,29 @@
+{
+  "version": "5",
+  "redirects": {
+    "https://esm.sh/@supabase/supabase-js@2": "https://esm.sh/@supabase/supabase-js@2.121.0"
+  },
+  "remote": {
+    "https://cdn.jsdelivr.net/npm/@supabase/auth-js@2.121.0/+esm": "5968cc90c99226cc60ae08201f4178b8446be20d2c59fb69489d9c08ecac074e",
+    "https://cdn.jsdelivr.net/npm/@supabase/functions-js@2.121.0/+esm": "c54b228e32a94becae9dbad0311cf8fa79276ee5ef9233cbcd947adefa2b4256",
+    "https://cdn.jsdelivr.net/npm/@supabase/phoenix@0.4.5/+esm": "b57054fe408779390d6563f17c45b8e164cecede4d3a8cad4159748f4d79f811",
+    "https://cdn.jsdelivr.net/npm/@supabase/postgrest-js@2.121.0/+esm": "7a1c46dc01fd45be9aea5a886d13414ed198d5a886e68c40a4e8deca2c816d43",
+    "https://cdn.jsdelivr.net/npm/@supabase/realtime-js@2.121.0/+esm": "9896daaa65b2b48073038a4ad5ec54430fb0fff76003a25f3cb3a8f6b15dc3c0",
+    "https://cdn.jsdelivr.net/npm/@supabase/storage-js@2.121.0/+esm": "0a51f5b586f1f8a886f873bcb56badfd7987b7843e858c480fe23c3b69f414ee",
+    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm": "3b68b7d16b6d77f18dd693346f8f40f210548e6b4197a8cd1e60cf1f91ee4c58",
+    "https://cdn.jsdelivr.net/npm/iceberg-js@0.8.1/+esm": "9f07545eaa5090e8bc8a015036859061c9b1afcce3e7610730067cffc8cfcb0e",
+    "https://cdn.jsdelivr.net/npm/tslib@2.8.1/+esm": "87dfa73ce9e2ec672fd980fd4d575821f9e0b977c06065df602c7301d352a310",
+    "https://esm.sh/@supabase/supabase-js@2.121.0": "08b9b5f91e81806f5b8bbeea9951f7e8c271694b56f67faee42af1bb96be1242"
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@supabase/supabase-js@^2.121.0",
+        "npm:@tailwindcss/cli@^4.3.5",
+        "npm:jszip@^3.10.2",
+        "npm:supabase@^3.8.0",
+        "npm:tailwindcss@^4.3.5"
+      ]
+    }
+  }
+}
