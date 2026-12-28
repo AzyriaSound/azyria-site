@@ -3,6 +3,7 @@
 import { supabase, fetchPublishedSongs, fetchSongsByAnyTag, fetchSongsByAllTags, publicUrl, fetchPublicStats } from './api.js';
 import { TAGS } from './config.js';
 import { hasPlayStatsConsent, initPlayStatsConsent } from './consent.js';
+import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './cart.js';
 
 // --- Stato ---
 let allSongs = [];
@@ -102,6 +103,7 @@ async function init() {
   setupPlayer();
   setupModal();
   setupDonate();
+  setupCart(allSongs);
   setupPlayAll();
   loadStats();
 }
@@ -166,10 +168,15 @@ function renderCatalog() {
         <div class="flex flex-wrap gap-1">${(s.tags || []).map(t => `<span class="tag">${t}</span>`).join('')}</div>
         <h3 class="text-lg font-bold mt-2">${s.title}</h3>
         <p class="text-sm text-zinc-400 mt-1 line-clamp-3">${s.story || ''}</p>
-        <button class="open-modal mt-3 text-sm font-bold text-violet-300 underline underline-offset-2 active:scale-95 transition" data-id="${s.id}">Scheda Brano →</button>
+        <div class="flex items-center justify-between gap-3 mt-3">
+          <button class="open-modal text-sm font-bold text-violet-300 underline underline-offset-2 active:scale-95 transition" data-id="${s.id}">Scheda Brano →</button>
+          ${s.master_path ? cartButton('download', s.id, 'chip active:scale-95') : ''}
+        </div>
       </div>
     </article>
   `).join('');
+
+  paintCartButtons();
 
   const dlSelect = document.querySelector('#dlSong');
 
@@ -365,58 +372,27 @@ function setLang(l) {
 }
 
 function renderModalDownload(song) {
-  $('#mDl').innerHTML = `
-    <button class="donate-inline w-full bg-[var(--accent)] text-black font-bold rounded-full py-3 active:scale-95 transition" data-id="${song.id}">
-      Dona 1 € per scaricare l'MP3
-    </button>
-  `;
-
-  $('#mDl').querySelector('.donate-inline').addEventListener('click', () => {
-    closeModal();
-    donate(song.id, 'download');
-  });
+  const style = 'w-full font-bold rounded-full py-3 active:scale-95 transition';
+  $('#mDl').innerHTML = [
+    song.master_path && cartButton('download', song.id, `${style} bg-[var(--accent)] text-black`),
+    song.instrumental_path && cartButton('strumentale', song.id, `${style} bg-[var(--card2)] mt-2`),
+  ].filter(Boolean).join('');
+  paintCartButtons();
 }
 
-// --- Donazioni ---
+// --- Donazioni: mettono il prodotto nel carrello e lo aprono ---
 function setupDonate() {
   $('#donate-1')?.addEventListener('click', () => {
-    const sel = $('#dlSong');
-    const songId = sel ? sel.value : null;
-    donate(songId, 'download');
+    const songId = $('#dlSong')?.value;
+    if (!songId) return;
+    addToCart('download', songId);
+    openCart();
   });
 
   $('#donate-5')?.addEventListener('click', () => {
-    donate(null, 'canzone');
+    addToCart('canzone');
+    openCart();
   });
-}
-
-async function donate(songId, kind) {
-  try {
-    const { data, error } = await supabase.functions.invoke('create-checkout', {
-      body: { kind, songId },
-    });
-
-    if (error) {
-      if (error.context) {
-        const body = await error.context.text();
-        alert(`Errore ${error.context.status}: ${body}`);
-      } else {
-        alert('Errore: ' + error.message);
-      }
-
-      return;
-    }
-
-    if (data?.owned) {
-      alert('Hai già acquistato questo brano: lo trovi nel tuo account.');
-      window.location.href = '/account.html';
-      return;
-    }
-
-    if (data?.url) window.location.href = data.url;
-  } catch (err) {
-    alert('Errore: ' + err.message);
-  }
 }
 
 // --- Statistiche ---

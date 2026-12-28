@@ -43,15 +43,15 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('id, kind, status, email')
+      .select('id, status, email, order_items(kind)')
       .eq('stripe_session_id', sessionId)
       .maybeSingle();
 
     if (orderErr) throw orderErr;
     if (!order) return json({ error: 'Ordine non trovato' }, 404);
     if (order.status !== 'paid') return json({ error: 'Ordine non pagato' }, 403);
-    if (order.kind !== 'canzone') {
-      return json({ error: 'Ordine non è per canzone su misura' }, 400);
+    if (!order.order_items.some((i: { kind: string }) => i.kind === 'canzone')) {
+      return json({ error: 'L’ordine non comprende una canzone su misura' }, 400);
     }
 
     const { error: insErr } = await supabase.from('requests').insert({

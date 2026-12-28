@@ -1,5 +1,6 @@
 import Stripe from 'https://esm.sh/stripe@14?target=denonext';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { fromMetadata } from '../_shared/items.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
 
@@ -45,11 +46,10 @@ Deno.serve(async (req) => {
     return new Response('ok', { status: 200 });
   }
 
-  const kind = session.metadata?.kind;
-  const songId = session.metadata?.songId || null;
+  const items = fromMetadata(session.metadata, session.amount_total ?? 0);
 
   // Un nuovo invio di Stripe non cambierebbe questi dati: si registra e si chiude.
-  if ((kind !== 'download' && kind !== 'canzone') || (kind === 'download' && !songId)) {
+  if (!items) {
     console.error(`Metadati non validi per la sessione ${session.id}`);
     return new Response('ok', { status: 200 });
   }
@@ -60,15 +60,13 @@ Deno.serve(async (req) => {
   );
 
   // Un evento ripetuto non modifica un ordine già registrato.
-  const saveOrder = (userId: string | null) => supabase.from('orders').upsert({
-    stripe_session_id: session.id,
-    kind,
-    song_id: kind === 'download' ? songId : null,
-    user_id: userId,
-    email: session.customer_details?.email?.toLowerCase() || null,
-    amount_cents: session.amount_total ?? 0,
-    status: 'paid',
-  }, { onConflict: 'stripe_session_id', ignoreDuplicates: true });
+  const saveOrder = (userId: string | null) => supabase.rpc('record_paid_order', {
+    p_session_id: session.id,
+    p_user_id: userId,
+    p_email: session.customer_details?.email?.toLowerCase() || null,
+    p_amount_cents: session.amount_total ?? 0,
+    p_items: items,
+  });
 
   const userId = session.metadata?.userId || null;
   let { error } = await saveOrder(userId);

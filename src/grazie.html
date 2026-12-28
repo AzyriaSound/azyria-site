@@ -19,17 +19,14 @@
   <main class="max-w-4xl mx-auto px-4">
     <p id="status" class="text-zinc-300 mt-4">Verifica del pagamento in corso...</p>
 
-    <!-- Download (kind='download') -->
+    <!-- Download (brani e strumentali) -->
     <div id="download-section" class="hidden mt-6 rounded-2xl p-5 bg-[var(--card)] border border-zinc-800">
       <p class="font-bold">Il tuo pagamento è confermato.</p>
-      <a id="download-link" href="#" target="_blank" rel="noopener"
-         class="mt-4 block text-center bg-[var(--accent)] text-black font-bold rounded-full py-3 active:scale-95 transition">
-        Scarica il brano
-      </a>
-      <p class="text-xs text-zinc-500 mt-2">Il link è valido 24 ore. Per riscaricare il brano più avanti, <a href="/account.html" class="text-violet-300 underline underline-offset-2">accedi al tuo account</a> con la stessa email usata per il pagamento.</p>
+      <ul id="downloads" class="mt-2"></ul>
+      <p class="text-xs text-zinc-500 mt-2">I link sono validi 24 ore. Per riscaricare i brani più avanti, <a href="/account.html" class="text-violet-300 underline underline-offset-2">accedi al tuo account</a> con la stessa email usata per il pagamento.</p>
     </div>
 
-    <!-- Modulo brano su misura (kind='canzone') -->
+    <!-- Modulo brano su misura  -->
     <div id="request-section" class="hidden mt-6 rounded-2xl p-5 bg-[var(--card)] border border-violet-500/40">
       <h2 class="text-xl font-bold text-[var(--violet)]">Descrivi la tua canzone</h2>
       <p class="text-sm text-zinc-400 mt-1">Raccontaci l'idea, lo stile, il tema. Ti contatteremo via email.</p>
@@ -54,9 +51,28 @@
     const statusEl = document.querySelector('#status');
     const downloadSection = document.querySelector('#download-section');
     const requestSection = document.querySelector('#request-section');
-    const downloadLink = document.querySelector('#download-link');
     const requestForm = document.querySelector('#request-form');
     const requestStatus = document.querySelector('#request-status');
+
+    // Si svuota solo al ritorno da un pagamento, non riaprendo la pagina dall'account.
+    function clearCart() {
+      if (!sessionStorage.getItem('azyria_checkout')) return;
+      sessionStorage.removeItem('azyria_checkout');
+      localStorage.removeItem('azyria_cart');
+    }
+
+    function downloadRow({ title, url }) {
+      const li = document.createElement('li');
+      li.className = 'mt-3';
+      const el = document.createElement(url ? 'a' : 'p');
+      el.className = url
+        ? 'block text-center bg-[var(--accent)] text-black font-bold rounded-full py-3 px-4 active:scale-95 transition'
+        : 'text-sm text-zinc-300';
+      el.textContent = url ? `Scarica ${title}` : `${title}: file non disponibile, contattaci.`;
+      if (url) el.href = url;
+      li.append(el);
+      return li;
+    }
 
     if (!sessionId) {
       statusEl.textContent = 'Sessione di pagamento mancante.';
@@ -73,10 +89,13 @@
         if (data?.status === 'paid') {
           statusEl.textContent = 'Pagamento confermato!';
 
-          if (data.kind === 'download') {
-            downloadLink.href = data.url;
+          clearCart();
+
+          if (data.downloads.length) {
+            document.querySelector('#downloads').replaceChildren(...data.downloads.map(downloadRow));
             downloadSection.classList.remove('hidden');
-          } else {
+          }
+          if (data.custom) {
             requestForm.dataset.sessionId = sessionId;
             requestSection.classList.remove('hidden');
           }

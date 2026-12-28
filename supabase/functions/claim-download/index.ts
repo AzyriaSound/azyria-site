@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { FILES, isFile } from '../_shared/items.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -12,8 +13,8 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Chiamata dalla pagina "grazie": dice se l'ordine è pagato e di che tipo è.
-// Per i download restituisce anche il link firmato al master.
+// Chiamata dalla pagina "grazie": dice se l'ordine è pagato e cosa contiene.
+// Per ogni file acquistato restituisce anche il link firmato.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('kind, status, song_id')
+      .select('status, order_items(kind, songs(title, master_path, instrumental_path))')
       .eq('stripe_session_id', sessionId)
       .maybeSingle();
 
@@ -47,29 +48,24 @@ Deno.serve(async (req) => {
     // Il webhook può arrivare qualche secondo dopo il ritorno da Stripe.
     if (!order || order.status !== 'paid') return json({ status: 'pending' });
 
-    if (order.kind !== 'download') return json({ status: 'paid', kind: order.kind });
+    // deno-lint-ignore no-explicit-any
+    const items = order.order_items as any[];
+    const downloads = await Promise.all(items.filter((i) => isFile(i.kind)).map(async (i) => {
+      const { column, suffix } = FILES[i.kind as keyof typeof FILES];
+      const title = `${i.songs?.title ?? 'Brano'}${suffix}`;
+      const path = i.songs?.[column];
+      // Un file mancante non deve bloccare la consegna degli altri.
+      if (!path) return { title, url: null };
 
-    const { data: song, error: songErr } = await supabase
-      .from('songs')
-      .select('title, master_path')
-      .eq('id', order.song_id)
-      .maybeSingle();
+      // Firma URL (24 ore)
+      const { data: signed, error } = await supabase.storage
+        .from('masters')
+        .createSignedUrl(path, 86400, { download: `Azyria - ${title}.mp3` });
+      if (error) console.error('Firma del file non riuscita:', error);
+      return { title, url: signed?.signedUrl ?? null };
+    }));
 
-    if (songErr) throw songErr;
-    if (!song?.master_path) {
-      return json({ error: 'Brano non trovato o master mancante' }, 404);
-    }
-
-    // Firma URL (24 ore)
-    const { data: signed, error: signErr } = await supabase.storage
-      .from('masters')
-      .createSignedUrl(song.master_path, 86400, {
-        download: `Azyria - ${song.title}.mp3`,
-      });
-
-    if (signErr) throw signErr;
-
-    return json({ status: 'paid', kind: 'download', url: signed.signedUrl });
+    return json({ status: 'paid', downloads, custom: items.some((i) => i.kind === 'canzone') });
   } catch (err) {
     console.error('Errore claim-download:', err);
     return json({ error: 'Errore nel recupero del download' }, 500);

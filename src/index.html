@@ -145,6 +145,24 @@
   </div>
 </div>
 
+<!-- Carrello -->
+<button id="cartOpen" type="button" hidden class="fixed right-4 z-30 bg-white text-black font-bold rounded-full px-5 py-3 text-sm shadow-xl active:scale-95 transition" style="bottom:calc(104px + env(safe-area-inset-bottom))">🛒 <span id="cartOpenText"></span></button>
+
+<dialog id="cart" aria-labelledby="cartTitle" class="up m-0 mt-auto sm:m-auto w-full max-w-none sm:max-w-md max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--card)] text-white p-5 backdrop:bg-black/70" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
+  <div class="flex justify-between items-center">
+    <h2 id="cartTitle" class="text-xl font-extrabold">Il tuo carrello</h2>
+    <button id="cartClose" type="button" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button>
+  </div>
+  <ul id="cartItems" class="mt-2"></ul>
+  <p id="cartEmpty" class="text-sm text-zinc-400 py-4">Il carrello è vuoto.</p>
+  <button id="cartPay" type="button" class="mt-4 w-full bg-[var(--accent)] text-black font-extrabold rounded-full py-3 active:scale-95 transition disabled:opacity-50"></button>
+  <p id="cartStatus" class="text-sm text-zinc-300 mt-3" role="status"></p>
+  <div id="cartMoreBox" class="mt-5">
+    <h3 class="font-bold text-violet-300">Aggiungi anche</h3>
+    <ul id="cartMore"></ul>
+  </div>
+</dialog>
+
 <script type="module" src="/js/main.js"></script>
 <script type="module" src="/js/forms.js"></script>
 </body>
