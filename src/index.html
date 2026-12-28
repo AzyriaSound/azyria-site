@@ -45,6 +45,17 @@
     <p id="empty" class="hidden text-zinc-500 text-center py-10">Nessun brano corrisponde ai filtri selezionati.</p>
   </section>
 
+  <section class="mt-10" aria-labelledby="h-pl">
+    <h2 id="h-pl" class="text-xl font-bold">Le tue playlist</h2>
+    <p class="text-sm text-zinc-400 mt-1">Restano salvate in questo browser. Puoi condividerle con un link.</p>
+    <ul id="playlists" class="grid gap-2 sm:grid-cols-2 mt-3"></ul>
+    <form id="newPlaylist" class="flex gap-2 mt-3">
+      <label class="sr-only" for="newName">Nome della nuova playlist</label>
+      <input id="newName" class="fld flex-1 min-w-0" style="margin-top:0" maxlength="60" required placeholder="Nuova playlist" autocomplete="off">
+      <button type="submit" class="shrink-0 bg-white text-black font-bold rounded-full px-5 active:scale-95 transition">Crea</button>
+    </form>
+  </section>
+
   <section class="mt-10 rounded-2xl p-5 border border-[var(--accent)]/40 bg-[var(--accent)]/5" aria-labelledby="h-copy">
     <h2 id="h-copy" class="font-bold text-[var(--accent)]">© Ascolto gratuito · Attribuzione ad Azyria</h2>
     <p class="text-sm text-zinc-300 mt-2 leading-relaxed">L’ascolto è <strong>libero e gratuito</strong>, previa <strong>attribuzione esplicita del valore ad “Azyria”</strong>. Per usi commerciali o remix scrivi prima tramite il <a href="#eventi" class="text-violet-300 underline underline-offset-2">modulo eventi</a>.</p>
@@ -113,8 +124,10 @@
 <div class="fixed bottom-0 inset-x-0 z-30 bg-[#15151bf2] backdrop-blur border-t border-zinc-800" style="padding-bottom:env(safe-area-inset-bottom)">
   <div class="max-w-4xl mx-auto px-3 py-2">
     <div class="flex items-center gap-3">
-      <img id="pCover" alt="" class="w-12 h-12 rounded-lg bg-zinc-800 shrink-0 object-cover">
-      <div class="min-w-0 flex-1"><p id="pTitle" class="font-bold truncate">Scegli un brano</p><p id="pSub" class="text-xs text-zinc-400 truncate">Azyria · Note Sintetiche</p></div>
+      <button id="pOpen" type="button" aria-label="Apri il player e la coda" class="flex items-center gap-3 min-w-0 flex-1 text-left active:scale-95 transition">
+        <img id="pCover" alt="" class="w-12 h-12 rounded-lg bg-zinc-800 shrink-0 object-cover">
+        <span class="min-w-0"><span id="pTitle" class="block font-bold truncate">Scegli un brano</span><span id="pSub" class="block text-xs text-zinc-400 truncate">Azyria · Note Sintetiche</span></span>
+      </button>
       <button id="pPrev" aria-label="Brano precedente" class="p-2"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg></button>
       <button id="pBtn" aria-label="Play" class="w-11 h-11 rounded-full bg-white text-black flex items-center justify-center"></button>
       <button id="pNext" aria-label="Brano successivo" class="p-2"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
@@ -132,6 +145,10 @@
     <img id="mCover" alt="" class="w-full max-w-[280px] aspect-square object-cover rounded-2xl mx-auto mt-3 shadow-xl">
     <h3 id="mTitle" class="text-2xl font-extrabold text-center mt-4"></h3><p class="text-center text-sm text-zinc-400">di Azyria</p>
     <div class="flex justify-center mt-3"><button id="mPlay" class="bg-[var(--accent)] text-black font-bold rounded-full px-6 py-2 active:scale-95 transition">Ascolta</button></div>
+    <div class="flex justify-center items-center gap-2 mt-3">
+      <button id="mLike" type="button" data-like="" class="p-2 text-[var(--accent)] active:scale-90 transition"></button>
+      <button id="mShare" type="button" class="chip active:scale-95">Condividi</button>
+    </div>
     <div class="mt-5 rounded-2xl p-4 border border-violet-500/40 bg-violet-500/10">
       <h4 class="font-bold text-violet-300">Storytelling &amp; Ispirazione</h4><p id="mStory" class="text-sm text-zinc-200 mt-2 leading-relaxed whitespace-pre-wrap"></p>
     </div>
@@ -144,6 +161,78 @@
     <div id="mDl" class="mt-4"></div>
   </div>
 </div>
+
+<!-- In riproduzione -->
+<dialog id="now" aria-labelledby="nHead" class="up m-0 mt-auto sm:m-auto w-full max-w-none sm:max-w-md max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--card)] text-white p-5 backdrop:bg-black/70" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
+  <div class="flex justify-between items-center"><h2 id="nHead" class="text-sm tracking-widest text-violet-300 uppercase">In riproduzione</h2><button type="button" data-close aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button></div>
+  <p id="nEmpty" class="text-zinc-400 py-6 text-center">Scegli un brano dal catalogo per iniziare.</p>
+  <div id="nBody" hidden>
+    <img id="nCover" alt="" class="w-full max-w-[260px] aspect-square object-cover rounded-2xl mx-auto mt-3 shadow-xl bg-zinc-800">
+    <div class="flex items-center gap-1 mt-4">
+      <div class="min-w-0 flex-1"><p id="nTitle" class="text-xl font-extrabold break-words"></p><p id="nTags" class="text-sm text-zinc-400"></p></div>
+      <button type="button" data-like="" class="shrink-0 p-2 text-[var(--accent)] active:scale-90 transition"></button>
+      <button type="button" data-menu="" aria-label="Altre azioni" class="shrink-0 p-2 text-zinc-300 active:scale-90 transition"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></button>
+    </div>
+    <input id="nSeek" type="range" min="0" max="1000" value="0" aria-label="Avanzamento" class="mt-4">
+    <div class="flex justify-between text-xs text-zinc-400 tabular-nums mt-1"><span id="nNow">0:00</span><span id="nDur">0:00</span></div>
+    <div class="flex items-center justify-between mt-2">
+      <button id="nShuffle" type="button" aria-label="Riproduzione casuale" class="toggle p-2 active:scale-90 transition"></button>
+      <button id="nPrev" type="button" aria-label="Brano precedente" class="p-2 active:scale-90 transition"></button>
+      <button id="nPlay" type="button" aria-label="Play" class="w-14 h-14 rounded-full bg-white text-black flex items-center justify-center active:scale-95 transition"></button>
+      <button id="nNext" type="button" aria-label="Brano successivo" class="p-2 active:scale-90 transition"></button>
+      <button id="nRepeat" type="button" class="toggle p-2 active:scale-90 transition"></button>
+    </div>
+    <div class="flex items-center gap-4 mt-4 text-sm text-zinc-400">
+      <label id="nVolumeBox" class="flex items-center gap-2 flex-1 min-w-0">Volume <input id="nVolume" type="range" min="0" max="100"></label>
+      <label class="flex items-center gap-2 shrink-0">Velocità
+        <select id="nSpeed" class="bg-[var(--card2)] text-white rounded-lg p-2"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option></select>
+      </label>
+    </div>
+    <div class="flex items-center justify-between mt-6"><h3 class="font-bold">Prossimi in coda</h3><button id="nClear" type="button" class="chip active:scale-95">Svuota</button></div>
+    <ul id="nQueue" class="mt-1"></ul>
+    <p id="nQueueEmpty" class="text-sm text-zinc-400 mt-2">Nessun altro brano in coda.</p>
+  </div>
+</dialog>
+
+<!-- Playlist -->
+<dialog id="playlist" aria-labelledby="plName" class="up m-0 mt-auto sm:m-auto w-full max-w-none sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--card)] text-white p-5 backdrop:bg-black/70" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
+  <div class="flex justify-between items-start"><div class="min-w-0"><h2 id="plName" class="text-xl font-extrabold break-words"></h2><p id="plInfo" class="text-sm text-zinc-400"></p></div><button type="button" data-close aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button></div>
+  <div class="flex flex-wrap gap-2 mt-3">
+    <button id="plPlay" type="button" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition disabled:opacity-50">Ascolta</button>
+    <button id="plShuffle" type="button" class="chip active:scale-95 disabled:opacity-50">Casuale</button>
+    <button id="plSave" type="button" class="chip active:scale-95">Salva tra le mie</button>
+    <button id="plShare" type="button" class="chip active:scale-95">Condividi</button>
+    <button id="plRename" type="button" class="chip active:scale-95">Rinomina</button>
+    <button id="plDelete" type="button" class="chip active:scale-95">Elimina</button>
+  </div>
+  <ul id="plSongs" class="mt-3"></ul>
+  <p id="plEmpty" class="text-sm text-zinc-400 py-4">Ancora nessun brano. Aggiungili dal catalogo con il cuore o con i tre puntini.</p>
+</dialog>
+
+<!-- Menu del brano -->
+<dialog id="songMenu" aria-labelledby="menuTitle" class="up m-0 mt-auto sm:m-auto w-full max-w-none sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--card)] text-white p-5 backdrop:bg-black/70" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
+  <div class="flex justify-between items-start"><h2 id="menuTitle" class="text-lg font-extrabold min-w-0 break-words"></h2><button type="button" data-close aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button></div>
+  <div class="mt-2 flex flex-col">
+    <button type="button" data-action="next" class="text-left py-3 border-b border-zinc-800">Riproduci dopo</button>
+    <button type="button" data-action="queue" class="text-left py-3 border-b border-zinc-800">Aggiungi alla coda</button>
+    <button type="button" data-action="add" class="text-left py-3 border-b border-zinc-800">Aggiungi a una playlist</button>
+    <button type="button" data-action="share" class="text-left py-3 border-b border-zinc-800">Condividi</button>
+    <button type="button" data-action="open" class="text-left py-3">Scheda, testo e download</button>
+  </div>
+</dialog>
+
+<!-- Aggiungi a una playlist -->
+<dialog id="addTo" aria-labelledby="addTitle" class="up m-0 mt-auto sm:m-auto w-full max-w-none sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--card)] text-white p-5 backdrop:bg-black/70" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
+  <div class="flex justify-between items-start"><div class="min-w-0"><h2 id="addTitle" class="text-lg font-extrabold">Aggiungi a una playlist</h2><p id="addSong" class="text-sm text-zinc-400 break-words"></p></div><button type="button" data-close aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button></div>
+  <ul id="addList" class="mt-2"></ul>
+  <form id="addNew" class="flex gap-2 mt-4">
+    <label class="sr-only" for="addName">Nome della nuova playlist</label>
+    <input id="addName" class="fld flex-1 min-w-0" style="margin-top:0" maxlength="60" required placeholder="Nuova playlist" autocomplete="off">
+    <button type="submit" class="shrink-0 bg-white text-black font-bold rounded-full px-5 active:scale-95 transition">Crea</button>
+  </form>
+</dialog>
+
+<p id="toast" popover="manual" role="status" class="m-0 mx-auto inset-x-0 top-auto w-fit max-w-[90vw] bg-white text-black font-medium rounded-full px-5 py-3 text-sm shadow-lg" style="position:fixed;bottom:calc(120px + env(safe-area-inset-bottom))"></p>
 
 <!-- Carrello -->
 <button id="cartOpen" type="button" hidden class="fixed right-4 z-30 bg-white text-black font-bold rounded-full px-5 py-3 text-sm shadow-xl active:scale-95 transition" style="bottom:calc(104px + env(safe-area-inset-bottom))">🛒 <span id="cartOpenText"></span></button>
