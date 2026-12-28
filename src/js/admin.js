@@ -1,5 +1,5 @@
 // admin.js — logica del backoffice con grafica del prototipo
-import { supabase, publicUrl } from './api.js';
+import { supabase } from './api.js';
 import { TAGS } from './config.js';
 
 // --- Riferimenti DOM ---
@@ -74,6 +74,59 @@ logoutBtn.addEventListener('click', async () => {
   logoutBtn.hidden = true;
 });
 
+// --- Versione leggera per lo streaming ---
+// Il bucket stream è pubblico: ci va solo questa copia, mai il master in vendita.
+async function encodeStream(masterBlob, onProgress) {
+  const { Mp3Encoder } = await import('https://cdn.jsdelivr.net/npm/@breezystack/lamejs@1.2.7/+esm');
+  const ctx = new OfflineAudioContext(2, 1, 44100);
+  const pcm = await ctx.decodeAudioData(await masterBlob.arrayBuffer());
+  const masterKbps = (masterBlob.size * 8) / pcm.duration / 1000;
+  const encoder = new Mp3Encoder(2, 44100, masterKbps > 160 ? 128 : 96);
+
+  const toInt16 = (channel) => {
+    const out = new Int16Array(channel.length);
+    for (let i = 0; i < channel.length; i++) {
+      const v = Math.max(-1, Math.min(1, channel[i]));
+      out[i] = v < 0 ? v * 32768 : v * 32767;
+    }
+    return out;
+  };
+  const left = toInt16(pcm.getChannelData(0));
+  const right = pcm.numberOfChannels > 1 ? toInt16(pcm.getChannelData(1)) : left;
+
+  const BLOCK = 1152 * 200;
+  const parts = [];
+  for (let i = 0; i < left.length; i += BLOCK) {
+    parts.push(encoder.encodeBuffer(left.subarray(i, i + BLOCK), right.subarray(i, i + BLOCK)));
+    onProgress?.(Math.round((i / left.length) * 100));
+    await new Promise((done) => setTimeout(done)); // lascia aggiornare la pagina
+  }
+  parts.push(encoder.flush());
+
+  const blob = new Blob(parts, { type: 'audio/mpeg' });
+  if (blob.size >= masterBlob.size) {
+    throw new Error('Il master è già troppo compresso: caricane uno di qualità più alta');
+  }
+  return { blob, duration: Math.round(pcm.duration) };
+}
+
+async function uploadStream(slug, masterBlob, onProgress) {
+  const { blob, duration } = await encodeStream(masterBlob, onProgress);
+  const path = `${slug}-stream.mp3`;
+  const { error } = await supabase.storage
+    .from('limbo')
+    .upload(path, blob, { upsert: true, contentType: 'audio/mpeg' });
+  if (error) throw error;
+  return { path, duration };
+}
+
+// Il Limbo è privato: per ascoltare o vedere un file serve un link firmato.
+async function limboUrl(path) {
+  const { data, error } = await supabase.storage.from('limbo').createSignedUrl(path, 3600);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
 // --- Upload ZIP ---
 const zipInput = $('#zip-input');
 const uploadStatus = $('#upload-status');
@@ -99,9 +152,10 @@ zipInput.addEventListener('change', async (e) => {
     const jsonText = await zip.file(jsonFile).async('string');
     const meta = JSON.parse(jsonText);
 
-    const mp3Blob = await zip.file(mp3File).async('blob');
+    // I file estratti dallo ZIP non hanno un tipo: va indicato qui.
+    const mp3Blob = new Blob([await zip.file(mp3File).async('blob')], { type: 'audio/mpeg' });
     let coverBlob = null;
-    if (jpgFile) coverBlob = await zip.file(jpgFile).async('blob');
+    if (jpgFile) coverBlob = new Blob([await zip.file(jpgFile).async('blob')], { type: 'image/jpeg' });
 
     let baseSlug = (meta.title || 'senza-titolo')
       .toLowerCase()
@@ -130,6 +184,10 @@ zipInput.addEventListener('change', async (e) => {
       .upload(mp3Path, mp3Blob, { upsert: true });
     if (mp3Err) throw mp3Err;
 
+    const stream = await uploadStream(slug, mp3Blob, (n) => {
+      uploadStatus.textContent = `Preparazione versione streaming... ${n}%`;
+    });
+
     let coverPath = null;
     if (coverBlob) {
       coverPath = `${slug}.jpg`;
@@ -147,7 +205,8 @@ zipInput.addEventListener('change', async (e) => {
       story: meta.story || null,
       lyrics_it: meta.lyrics_it || null,
       lyrics_en: meta.lyrics_en || null,
-      stream_path: mp3Path,
+      stream_path: stream.path,
+      duration_s: stream.duration,
       master_path: mp3Path,
       cover_path: coverPath,
       source: 'upload',
@@ -216,8 +275,9 @@ async function loadLimbo() {
     if (prevBtn) {
       const song = limboItems.find(s => s.id === prevBtn.dataset.id);
       if (song && song.stream_path) {
-        const audio = new Audio(publicUrl('limbo', song.stream_path));
-        audio.play().catch(err => toast('Anteprima non disponibile: ' + err.message));
+        limboUrl(song.stream_path)
+          .then(url => new Audio(url).play())
+          .catch(err => toast('Anteprima non disponibile: ' + err.message));
       }
       return;
     }
@@ -236,9 +296,14 @@ function openWiz(songId) {
   $('#wLe').value = wizItem.lyrics_en || '';
   $('#wS').value = wizItem.story || '';
   $('#wCov').value = '';
-  $('#wImg').src = wizItem.cover_path
-    ? publicUrl('limbo', wizItem.cover_path)
-    : 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#22222c"/></svg>');
+  $('#wImg').src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#22222c"/></svg>');
+
+  if (wizItem.cover_path) {
+    const item = wizItem;
+    limboUrl(item.cover_path)
+      .then(url => { if (wizItem === item && !wizImg) $('#wImg').src = url; })
+      .catch(err => console.warn('Copertina non disponibile:', err));
+  }
 
   const currentTags = (wizItem.tags || []).map(t => t.toLowerCase());
   $('#wTags').innerHTML = TAGS.map(t => `
@@ -313,12 +378,37 @@ async function publish(e) {
     const coverPath = `${wizItem.slug}.jpg`;
     const { error: coverErr } = await supabase.storage
       .from('limbo')
-      .upload(coverPath, blob, { upsert: true });
+      .upload(coverPath, blob, { upsert: true, contentType: blob.type });
     if (coverErr) {
       toast('Errore copertina: ' + coverErr.message);
       return;
     }
-    await supabase.from('songs').update({ cover_path: coverPath }).eq('id', wizItem.id);
+    const { error: pathErr } = await supabase
+      .from('songs').update({ cover_path: coverPath }).eq('id', wizItem.id);
+    if (pathErr) {
+      toast('Errore copertina: ' + pathErr.message);
+      return;
+    }
+  }
+
+  // I brani caricati prima di questa versione hanno solo il master
+  if (wizItem.stream_path === wizItem.master_path) {
+    try {
+      toast('Preparazione versione streaming...');
+      const { data: master, error: dlErr } = await supabase.storage
+        .from('limbo').download(wizItem.master_path);
+      if (dlErr) throw dlErr;
+      const stream = await uploadStream(wizItem.slug, master);
+      const { error: pathErr } = await supabase
+        .from('songs')
+        .update({ stream_path: stream.path, duration_s: stream.duration })
+        .eq('id', wizItem.id);
+      if (pathErr) throw pathErr;
+      wizItem.stream_path = stream.path;
+    } catch (err) {
+      toast('Errore versione streaming: ' + err.message);
+      return;
+    }
   }
 
   // Chiama la Edge Function publish-song
@@ -350,6 +440,9 @@ async function publish(e) {
   loadLimbo();
   toast(`"${title}" pubblicato nel catalogo!`);
 }
+
+// admin.html usa attributi onclick/onsubmit, che cercano le funzioni su window
+Object.assign(window, { closeWiz, pickCover, demoFill, publish });
 
 // --- Avvio ---
 checkSession();

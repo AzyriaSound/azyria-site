@@ -5,6 +5,12 @@ const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
 
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 
+// Il secondo evento serve ai metodi di pagamento che confermano in ritardo.
+const PAID_EVENTS = [
+  'checkout.session.completed',
+  'checkout.session.async_payment_succeeded',
+];
+
 Deno.serve(async (req) => {
   const signature = req.headers.get('Stripe-Signature');
   if (!signature) {
@@ -23,36 +29,51 @@ Deno.serve(async (req) => {
       cryptoProvider
     );
   } catch (err) {
-    console.error('Firma non valida:', err.message);
-    return new Response(`Webhook error: ${err.message}`, { status: 400 });
+    // L'errore completo contiene i dati del pagamento: nei log va solo il messaggio.
+    console.error('Firma non valida:', err instanceof Error ? err.message : 'errore');
+    return new Response('Webhook error', { status: 400 });
   }
 
-  console.log(`Evento ricevuto: ${event.type}`);
-
-  if (event.type === 'checkout.session.completed') {
-    const session = event.data.object;
-
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    );
-
-    const { error } = await supabase.from('orders').upsert({
-      stripe_session_id: session.id,
-      kind: session.metadata?.kind || 'download',
-      song_id: session.metadata?.songId || null,
-      email: session.customer_details?.email || null,
-      amount_cents: session.amount_total || 0,
-      status: 'paid',
-    }, { onConflict: 'stripe_session_id' });
-
-    if (error) {
-      console.error('Errore upsert ordine:', error);
-      return new Response('Database error', { status: 500 });
-    }
-
-    console.log(`Ordine salvato: ${session.id}`);
+  if (!PAID_EVENTS.includes(event.type)) {
+    return new Response('ok', { status: 200 });
   }
 
+  const session = event.data.object;
+
+  if (session.payment_status !== 'paid') {
+    console.log(`Sessione non ancora pagata: ${session.id}`);
+    return new Response('ok', { status: 200 });
+  }
+
+  const kind = session.metadata?.kind;
+  const songId = session.metadata?.songId || null;
+
+  // Un nuovo invio di Stripe non cambierebbe questi dati: si registra e si chiude.
+  if ((kind !== 'download' && kind !== 'canzone') || (kind === 'download' && !songId)) {
+    console.error(`Metadati non validi per la sessione ${session.id}`);
+    return new Response('ok', { status: 200 });
+  }
+
+  const supabase = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  );
+
+  // Un evento ripetuto non modifica un ordine già registrato.
+  const { error } = await supabase.from('orders').upsert({
+    stripe_session_id: session.id,
+    kind,
+    song_id: kind === 'download' ? songId : null,
+    email: session.customer_details?.email || null,
+    amount_cents: session.amount_total ?? 0,
+    status: 'paid',
+  }, { onConflict: 'stripe_session_id', ignoreDuplicates: true });
+
+  if (error) {
+    console.error('Errore salvataggio ordine:', error);
+    return new Response('Database error', { status: 500 });
+  }
+
+  console.log(`Ordine salvato: ${session.id}`);
   return new Response('ok', { status: 200 });
 });

@@ -1,4 +1,5 @@
 import Stripe from 'npm:stripe@14';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
 
@@ -7,38 +8,75 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
+  if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
+
+  let kind: unknown, songId: unknown;
+  try {
+    ({ kind, songId } = await req.json());
+  } catch {
+    return json({ error: 'Richiesta non valida' }, 400);
+  }
+
+  if (kind !== 'download' && kind !== 'canzone') {
+    return json({ error: 'kind non valido' }, 400);
+  }
 
   try {
-    const { kind, songId } = await req.json();
+    const metadata: Record<string, string> = { kind };
 
-    if (kind !== 'download' && kind !== 'canzone') {
-      return new Response(JSON.stringify({ error: 'kind non valido' }), {
-        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
+    // Si incassa solo per un brano pubblicato che ha davvero un master da consegnare.
+    if (kind === 'download') {
+      if (typeof songId !== 'string' || !UUID.test(songId)) {
+        return json({ error: 'Scegli un brano valido' }, 400);
+      }
+
+      const supabase = createClient(
+        Deno.env.get('SUPABASE_URL')!,
+        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+      );
+      const { data: song, error } = await supabase
+        .from('songs')
+        .select('id, master_path')
+        .eq('id', songId)
+        .eq('status', 'published')
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!song?.master_path) {
+        return json({ error: 'Brano non disponibile per il download' }, 404);
+      }
+      metadata.songId = song.id;
     }
 
-    const price = Deno.env.get(kind === 'download' ? 'PRICE_DOWNLOAD' : 'PRICE_CUSTOM')!;
-    const site = Deno.env.get('SITE_URL')!;
+    const price = Deno.env.get(kind === 'download' ? 'PRICE_DOWNLOAD' : 'PRICE_CUSTOM');
+    const site = Deno.env.get('SITE_URL')?.replace(/\/+$/, '');
+    if (!price || !site) throw new Error('PRICE_* o SITE_URL non configurati');
 
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       line_items: [{ price, quantity: 1 }],
-      metadata: { kind, songId: songId ?? '' },
+      metadata,
       success_url: `${site}/grazie.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${site}/#sostieni`,
     });
 
-    return new Response(JSON.stringify({ url: session.url }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return json({ url: session.url });
   } catch (err) {
-    console.error(err);
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+    console.error('Errore create-checkout:', err);
+    return json({ error: 'Pagamento non disponibile, riprova tra poco' }, 500);
   }
 });

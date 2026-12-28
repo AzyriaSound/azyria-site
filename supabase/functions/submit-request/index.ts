@@ -5,56 +5,53 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+const MAX_DESCRIPTION = 1000; // come il campo in grazie.html
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
+  if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
+
+  let sessionId: unknown, rawDescription: unknown;
+  try {
+    ({ sessionId, description: rawDescription } = await req.json());
+  } catch {
+    return json({ error: 'Richiesta non valida' }, 400);
+  }
+
+  const description = typeof rawDescription === 'string' ? rawDescription.trim() : '';
+  if (typeof sessionId !== 'string' || !sessionId || !description) {
+    return json({ error: 'sessionId e description richiesti' }, 400);
+  }
+  if (description.length > MAX_DESCRIPTION) {
+    return json({ error: `Descrizione troppo lunga (massimo ${MAX_DESCRIPTION} caratteri)` }, 400);
+  }
 
   try {
-    const { sessionId, description } = await req.json();
-    if (!sessionId || !description) {
-      return new Response(JSON.stringify({ error: 'sessionId e description richiesti' }), {
-        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('*')
+      .select('id, kind, status, email')
       .eq('stripe_session_id', sessionId)
       .maybeSingle();
 
-    if (orderErr || !order) {
-      return new Response(JSON.stringify({ error: 'Ordine non trovato' }), {
-        status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-    if (order.status !== 'paid') {
-      return new Response(JSON.stringify({ error: 'Ordine non pagato' }), {
-        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
+    if (orderErr) throw orderErr;
+    if (!order) return json({ error: 'Ordine non trovato' }, 404);
+    if (order.status !== 'paid') return json({ error: 'Ordine non pagato' }, 403);
     if (order.kind !== 'canzone') {
-      return new Response(JSON.stringify({ error: 'Ordine non è per canzone su misura' }), {
-        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-
-    const { data: existing } = await supabase
-      .from('requests')
-      .select('id')
-      .eq('order_id', order.id)
-      .maybeSingle();
-
-    if (existing) {
-      return new Response(JSON.stringify({ ok: true, message: 'Richiesta già inviata' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
+      return json({ error: 'Ordine non è per canzone su misura' }, 400);
     }
 
     const { error: insErr } = await supabase.from('requests').insert({
@@ -65,20 +62,15 @@ Deno.serve(async (req) => {
       status: 'new',
     });
 
-    if (insErr) {
-      console.error('Errore inserimento richiesta:', insErr);
-      return new Response(JSON.stringify({ error: 'Errore salvataggio richiesta' }), {
-        status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
+    // 23505: l'indice unico su order_id ammette una sola richiesta per ordine.
+    if (insErr?.code === '23505') {
+      return json({ ok: true, message: 'Richiesta già inviata' });
     }
+    if (insErr) throw insErr;
 
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+    return json({ ok: true });
   } catch (err) {
-    console.error(err);
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+    console.error('Errore submit-request:', err);
+    return json({ error: 'Errore salvataggio richiesta' }, 500);
   }
 });

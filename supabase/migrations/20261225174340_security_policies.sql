@@ -117,6 +117,10 @@ public.orders TO authenticated;
 
 -- Statistiche pubbliche aggregate
 
+-- Online la funzione esiste già e restituisce json: il tipo non si può cambiare
+-- con CREATE OR REPLACE, quindi va prima eliminata.
+DROP FUNCTION IF EXISTS public.public_stats();
+
 CREATE OR REPLACE FUNCTION public.public_stats()
 RETURNS jsonb
 LANGUAGE sql

@@ -61,33 +61,21 @@
       let attempts = 0;
       const maxAttempts = 15;
 
+      // L'ordine si legge solo dal server: la tabella orders non è pubblica.
       async function checkOrder() {
-        // Legge l'ordine direttamente dalla tabella (RLS: solo chi conosce session_id)
-        const { data: order } = await supabase
-          .from('orders')
-          .select('*')
-          .eq('stripe_session_id', sessionId)
-          .maybeSingle();
+        const { data, error } = await supabase.functions.invoke('claim-download', {
+          body: { sessionId },
+        });
 
-        if (order && order.status === 'paid') {
+        if (data?.status === 'paid') {
           statusEl.textContent = 'Pagamento confermato!';
 
-          if (order.kind === 'download') {
-            // Flusso download: chiedi il link firmato
+          if (data.kind === 'download') {
+            downloadLink.href = data.url;
             downloadSection.classList.remove('hidden');
-            const { data: claimData, error: claimErr } = await supabase.functions.invoke('claim-download', {
-              body: { sessionId },
-            });
-            if (claimErr || claimData?.error) {
-              downloadLink.textContent = 'Errore nel recupero del link. Contatta il supporto.';
-              downloadLink.href = '#';
-            } else {
-              downloadLink.href = claimData.url;
-            }
-          } else if (order.kind === 'canzone') {
-            // Flusso brano su misura: mostra il modulo
-            requestSection.classList.remove('hidden');
+          } else {
             requestForm.dataset.sessionId = sessionId;
+            requestSection.classList.remove('hidden');
           }
           return;
         }
@@ -95,6 +83,8 @@
         attempts++;
         if (attempts < maxAttempts) {
           setTimeout(checkOrder, 2000);
+        } else if (error) {
+          statusEl.textContent = 'Non riusciamo a recuperare il tuo ordine. Ricarica la pagina o contattaci.';
         } else {
           statusEl.textContent = 'Pagamento in elaborazione. Ricarica la pagina tra poco.';
         }

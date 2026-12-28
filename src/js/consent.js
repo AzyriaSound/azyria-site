@@ -58,10 +58,7 @@ export function initPlayStatsConsent() {
       color: #fff;
     }
     #azyria-privacy-settings {
-      position: fixed;
-      z-index: 9998;
-      right: 16px;
-      bottom: 16px;
+      margin-top: 12px;
       background: #373247;
       color: #fff;
       font: 12px system-ui, sans-serif;
@@ -106,7 +103,8 @@ export function initPlayStatsConsent() {
   settings.textContent = 'Impostazioni privacy';
 
   document.body.appendChild(banner);
-  document.body.appendChild(settings);
+  // Nel footer, così non copre i comandi del player fisso in basso.
+  (document.querySelector('footer') ?? document.body).appendChild(settings);
 
   function saveChoice(accepted) {
     try {
