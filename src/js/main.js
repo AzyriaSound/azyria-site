@@ -407,6 +407,12 @@ async function donate(songId, kind) {
       return;
     }
 
+    if (data?.owned) {
+      alert('Hai già acquistato questo brano: lo trovi nel tuo account.');
+      window.location.href = '/account.html';
+      return;
+    }
+
     if (data?.url) window.location.href = data.url;
   } catch (err) {
     alert('Errore: ' + err.message);

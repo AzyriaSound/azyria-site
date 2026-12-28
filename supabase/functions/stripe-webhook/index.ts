@@ -60,14 +60,21 @@ Deno.serve(async (req) => {
   );
 
   // Un evento ripetuto non modifica un ordine già registrato.
-  const { error } = await supabase.from('orders').upsert({
+  const saveOrder = (userId: string | null) => supabase.from('orders').upsert({
     stripe_session_id: session.id,
     kind,
     song_id: kind === 'download' ? songId : null,
-    email: session.customer_details?.email || null,
+    user_id: userId,
+    email: session.customer_details?.email?.toLowerCase() || null,
     amount_cents: session.amount_total ?? 0,
     status: 'paid',
   }, { onConflict: 'stripe_session_id', ignoreDuplicates: true });
+
+  const userId = session.metadata?.userId || null;
+  let { error } = await saveOrder(userId);
+
+  // 23503: account eliminato durante il pagamento. L'ordine va salvato comunque.
+  if (error?.code === '23503' && userId) ({ error } = await saveOrder(null));
 
   if (error) {
     console.error('Errore salvataggio ordine:', error);

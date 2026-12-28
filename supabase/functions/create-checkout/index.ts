@@ -1,5 +1,6 @@
 import Stripe from 'npm:stripe@14';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getCustomer, paidOrders } from '../_shared/customer.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
 
@@ -38,16 +39,21 @@ Deno.serve(async (req) => {
   try {
     const metadata: Record<string, string> = { kind };
 
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    );
+
+    // L'accesso è facoltativo: chi compra da ospite ritrova l'ordine con l'email.
+    const customer = await getCustomer(req, supabase);
+    if (customer) metadata.userId = customer.id;
+
     // Si incassa solo per un brano pubblicato che ha davvero un master da consegnare.
     if (kind === 'download') {
       if (typeof songId !== 'string' || !UUID.test(songId)) {
         return json({ error: 'Scegli un brano valido' }, 400);
       }
 
-      const supabase = createClient(
-        Deno.env.get('SUPABASE_URL')!,
-        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-      );
       const { data: song, error } = await supabase
         .from('songs')
         .select('id, master_path')
@@ -58,6 +64,13 @@ Deno.serve(async (req) => {
       if (error) throw error;
       if (!song?.master_path) {
         return json({ error: 'Brano non disponibile per il download' }, 404);
+      }
+
+      if (customer) {
+        const orders = await paidOrders(supabase, customer);
+        if (orders.some((o) => o.kind === 'download' && o.song_id === song.id)) {
+          return json({ owned: true });
+        }
       }
       metadata.songId = song.id;
     }
@@ -70,6 +83,7 @@ Deno.serve(async (req) => {
       mode: 'payment',
       line_items: [{ price, quantity: 1 }],
       metadata,
+      ...(customer && { customer_email: customer.email }),
       success_url: `${site}/grazie.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${site}/#sostieni`,
     });
