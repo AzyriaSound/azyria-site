@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { getCustomer, paidOrders } from '../_shared/customer.ts';
+import { getCustomer, paidItems } from '../_shared/customer.ts';
+import { FILES, isFile } from '../_shared/items.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -13,16 +14,16 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Senza songId: elenco degli acquisti. Con songId: link di download del brano.
+// Senza songId: elenco degli acquisti. Con songId e kind: link di download del file.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
   if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
 
-  let songId: unknown;
+  let songId: unknown, kind: unknown;
   try {
-    songId = (await req.json())?.songId;
+    ({ songId, kind = 'download' } = await req.json());
   } catch {
     return json({ error: 'Richiesta non valida' }, 400);
   }
@@ -36,32 +37,34 @@ Deno.serve(async (req) => {
     const customer = await getCustomer(req, admin);
     if (!customer) return json({ error: 'Accedi per vedere i tuoi acquisti' }, 401);
 
-    const orders = await paidOrders(admin, customer);
-    const downloads = orders.filter((o) => o.kind === 'download' && o.song_id);
+    const items = await paidItems(admin, customer);
+    const files = items.filter((i) => isFile(i.kind));
 
     if (songId !== undefined) {
-      if (!downloads.some((o) => o.song_id === songId)) {
+      if (!isFile(kind) || !files.some((i) => i.song_id === songId && i.kind === kind)) {
         return json({ error: 'Non hai acquistato questo brano' }, 403);
       }
+      const { column, suffix } = FILES[kind];
       const { data: song, error } = await admin
-        .from('songs').select('title, master_path').eq('id', songId).maybeSingle();
+        .from('songs').select('title, master_path, instrumental_path').eq('id', songId).maybeSingle();
       if (error) throw error;
-      if (!song?.master_path) return json({ error: 'File non disponibile' }, 404);
+      const path = song?.[column];
+      if (!path) return json({ error: 'File non disponibile' }, 404);
 
       // Un'ora basta: il link si può richiedere di nuovo quando serve.
       const { data: signed, error: signErr } = await admin.storage
         .from('masters')
-        .createSignedUrl(song.master_path, 3600, { download: `Azyria - ${song.title}.mp3` });
+        .createSignedUrl(path, 3600, { download: `Azyria - ${song.title}${suffix}.mp3` });
       if (signErr) throw signErr;
       return json({ url: signed.signedUrl });
     }
 
-    const songIds = [...new Set(downloads.map((o) => o.song_id))];
-    const custom = orders.filter((o) => o.kind === 'canzone');
+    const songIds = [...new Set(files.map((i) => i.song_id))];
+    const custom = items.filter((i) => i.kind === 'canzone').map((i) => i.orders);
 
     const [songs, requests] = await Promise.all([
       songIds.length
-        ? admin.from('songs').select('id, title, cover_path, status').in('id', songIds)
+        ? admin.from('songs').select('id, title, cover_path').in('id', songIds)
         : { data: [], error: null },
       custom.length
         ? admin.from('requests').select('order_id').in('order_id', custom.map((o) => o.id))
@@ -71,14 +74,21 @@ Deno.serve(async (req) => {
     if (requests.error) throw requests.error;
 
     const sent = new Set(requests.data!.map((r) => r.order_id));
+    const seen = new Set<string>(); // lo stesso file comprato due volte compare una volta sola
 
     return json({
-      songs: songIds.flatMap((id) => {
-        const song = songs.data!.find((s) => s.id === id);
-        const order = downloads.find((o) => o.song_id === id)!;
-        return song
-          ? [{ id, title: song.title, cover_path: song.cover_path, purchased_at: order.created_at }]
-          : [];
+      songs: files.flatMap((i) => {
+        const song = songs.data!.find((s) => s.id === i.song_id);
+        const key = `${i.kind}:${i.song_id}`;
+        if (!song || seen.has(key)) return [];
+        seen.add(key);
+        return [{
+          id: song.id,
+          kind: i.kind,
+          title: song.title + FILES[i.kind as keyof typeof FILES].suffix,
+          cover_path: song.cover_path,
+          purchased_at: i.orders.created_at,
+        }];
       }),
       // L'identificativo serve solo per completare una richiesta non ancora inviata.
       custom: custom.map((o) => ({

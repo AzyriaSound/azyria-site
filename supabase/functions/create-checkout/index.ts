@@ -1,6 +1,7 @@
 import Stripe from 'npm:stripe@14';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { getCustomer, paidOrders } from '../_shared/customer.ts';
+import { getCustomer, paidItems } from '../_shared/customer.ts';
+import { FILES, isFile, MAX_ITEMS, type PaidItem, parseItems, priceId, toMetadata } from '../_shared/items.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
 
@@ -8,9 +9,6 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
-
-const UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -25,67 +23,72 @@ Deno.serve(async (req) => {
   }
   if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
 
-  let kind: unknown, songId: unknown;
+  let body;
   try {
-    ({ kind, songId } = await req.json());
+    body = await req.json();
   } catch {
     return json({ error: 'Richiesta non valida' }, 400);
   }
 
-  if (kind !== 'download' && kind !== 'canzone') {
-    return json({ error: 'kind non valido' }, 400);
-  }
+  const items = parseItems(body?.items);
+  if (!items) return json({ error: `Carrello non valido (massimo ${MAX_ITEMS} prodotti)` }, 400);
 
   try {
-    const metadata: Record<string, string> = { kind };
-
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
 
-    // L'accesso è facoltativo: chi compra da ospite ritrova l'ordine con l'email.
-    const customer = await getCustomer(req, supabase);
-    if (customer) metadata.userId = customer.id;
+    // Si incassa solo per brani pubblicati che hanno davvero il file da consegnare.
+    const songIds = [...new Set(items.flatMap((i) => i.songId ?? []))];
+    const { data: songs, error } = songIds.length
+      ? await supabase.from('songs')
+        .select('id, title, master_path, instrumental_path')
+        .in('id', songIds).eq('status', 'published')
+      : { data: [], error: null };
+    if (error) throw error;
 
-    // Si incassa solo per un brano pubblicato che ha davvero un master da consegnare.
-    if (kind === 'download') {
-      if (typeof songId !== 'string' || !UUID.test(songId)) {
-        return json({ error: 'Scegli un brano valido' }, 400);
-      }
-
-      const { data: song, error } = await supabase
-        .from('songs')
-        .select('id, master_path')
-        .eq('id', songId)
-        .eq('status', 'published')
-        .maybeSingle();
-
-      if (error) throw error;
-      if (!song?.master_path) {
-        return json({ error: 'Brano non disponibile per il download' }, 404);
-      }
-
-      if (customer) {
-        const orders = await paidOrders(supabase, customer);
-        if (orders.some((o) => o.kind === 'download' && o.song_id === song.id)) {
-          return json({ owned: true });
-        }
-      }
-      metadata.songId = song.id;
+    const songOf = (id: string | null) => songs!.find((s) => s.id === id);
+    const missing = items.filter((i) => isFile(i.kind) && !songOf(i.songId)?.[FILES[i.kind].column]);
+    if (missing.length) {
+      return json({ error: 'Alcuni prodotti non sono più disponibili', unavailable: missing }, 409);
     }
 
-    const price = Deno.env.get(kind === 'download' ? 'PRICE_DOWNLOAD' : 'PRICE_CUSTOM');
+    // L'accesso è facoltativo: chi compra da ospite ritrova l'ordine con l'email.
+    const customer = await getCustomer(req, supabase);
+    if (customer) {
+      const bought = await paidItems(supabase, customer);
+      const owned = items.filter((i) =>
+        isFile(i.kind) && bought.some((b) => b.kind === i.kind && b.song_id === i.songId)
+      );
+      if (owned.length) return json({ owned });
+    }
+
     const site = Deno.env.get('SITE_URL')?.replace(/\/+$/, '');
-    if (!price || !site) throw new Error('PRICE_* o SITE_URL non configurati');
+    if (!site) throw new Error('SITE_URL non configurato');
+
+    // I prezzi restano quelli impostati su Stripe: dal browser non arriva mai un importo.
+    const ids = [...new Set(items.map((i) => priceId(i.kind)))];
+    const prices = new Map(
+      await Promise.all(ids.map(async (id) => [id, await stripe.prices.retrieve(id)] as const)),
+    );
+
+    const paid: PaidItem[] = [];
+    const line_items = items.map(({ kind, songId }) => {
+      const { currency, unit_amount } = prices.get(priceId(kind))!;
+      if (!unit_amount) throw new Error(`Prezzo Stripe senza importo fisso: ${kind}`);
+      paid.push({ kind, song_id: songId, amount_cents: unit_amount });
+      const name = isFile(kind) ? songOf(songId)!.title + FILES[kind].suffix : 'Canzone su misura';
+      return { quantity: 1, price_data: { currency, unit_amount, product_data: { name } } };
+    });
 
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
-      line_items: [{ price, quantity: 1 }],
-      metadata,
+      line_items,
+      metadata: { ...toMetadata(paid), ...(customer && { userId: customer.id }) },
       ...(customer && { customer_email: customer.email }),
       success_url: `${site}/grazie.html?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${site}/#sostieni`,
+      cancel_url: `${site}/#carrello`,
     });
 
     return json({ url: session.url });

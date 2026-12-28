@@ -16,29 +16,28 @@ export async function getCustomer(
   return { id: user.id, email: user.email.toLowerCase() };
 }
 
-const COLUMNS = 'id, stripe_session_id, kind, song_id, created_at';
-
-export type Order = {
-  id: string;
-  stripe_session_id: string;
+export type Purchase = {
   kind: string;
   song_id: string | null;
-  created_at: string;
+  orders: { id: string; stripe_session_id: string; created_at: string };
 };
 
-// Ordini pagati con l'account oppure, da ospite, con la stessa email.
-export async function paidOrders(
+// Prodotti pagati con l'account oppure, da ospite, con la stessa email. Prima i più recenti.
+export async function paidItems(
   admin: SupabaseClient,
   customer: Customer,
-): Promise<Order[]> {
-  const paid = () => admin.from('orders').select(COLUMNS).eq('status', 'paid');
+): Promise<Purchase[]> {
+  const paid = () =>
+    admin.from('order_items')
+      .select('kind, song_id, orders!inner(id, stripe_session_id, created_at)')
+      .eq('orders.status', 'paid');
   const [byUser, byEmail] = await Promise.all([
-    paid().eq('user_id', customer.id),
-    paid().is('user_id', null).eq('email', customer.email),
+    paid().eq('orders.user_id', customer.id),
+    paid().is('orders.user_id', null).eq('orders.email', customer.email),
   ]);
   if (byUser.error) throw byUser.error;
   if (byEmail.error) throw byEmail.error;
 
-  return ([...byUser.data, ...byEmail.data] as Order[])
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return ([...byUser.data, ...byEmail.data] as unknown as Purchase[])
+    .sort((a, b) => b.orders.created_at.localeCompare(a.orders.created_at));
 }

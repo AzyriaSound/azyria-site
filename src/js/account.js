@@ -70,7 +70,7 @@ function songRow(song) {
     button.disabled = true;
     $('#purchases-status').textContent = '';
     try {
-      const { url } = await invoke('my-purchases', { songId: song.id });
+      const { url } = await invoke('my-purchases', { songId: song.id, kind: song.kind });
       location.href = url;
     } catch (err) {
       $('#purchases-status').textContent = err.message;

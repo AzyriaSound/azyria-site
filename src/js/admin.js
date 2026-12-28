@@ -50,6 +50,7 @@ function showAdmin() {
   adminSection.hidden = false;
   logoutBtn.hidden = false;
   loadLimbo();
+  loadInstrumentals();
   loadInbox();
 }
 
@@ -285,6 +286,55 @@ async function loadLimbo() {
   };
 }
 
+// --- Versioni strumentali ---
+// Il file va subito nel bucket privato dei master: si scarica solo dopo l'acquisto.
+async function loadInstrumentals() {
+  const { data, error } = await supabase.from('songs')
+    .select('id, slug, title, instrumental_path').eq('status', 'published')
+    .order('published_at', { ascending: false });
+  $('#instrumentals').replaceChildren(
+    ...(error ? [inboxRow('Errore: ' + error.message)]
+      : data.length ? data.map(instrumentalRow) : [inboxRow('', 'Ancora nessun brano pubblicato.')]));
+}
+
+function instrumentalRow(song) {
+  const li = inboxRow(song.title, song.instrumental_path ? 'In vendita' : 'Non caricata');
+  const label = document.createElement('label');
+  label.className = 'chip inline-block mt-2';
+  label.textContent = song.instrumental_path ? 'Sostituisci MP3' : 'Carica MP3';
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.mp3,audio/mpeg';
+  input.className = 'sr-only';
+  input.setAttribute('aria-label', `${label.textContent} strumentale di ${song.title}`);
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    if (!file) return;
+    if (!/\.mp3$/i.test(file.name)) {
+      toast('Serve un file MP3.');
+      return;
+    }
+    input.disabled = true;
+    toast('Caricamento della versione strumentale...');
+    try {
+      const path = `${song.slug}-strumentale.mp3`;
+      const { error: upErr } = await supabase.storage.from('masters')
+        .upload(path, new Blob([file], { type: 'audio/mpeg' }), { upsert: true });
+      if (upErr) throw upErr;
+      const { error: dbErr } = await supabase.from('songs')
+        .update({ instrumental_path: path }).eq('id', song.id);
+      if (dbErr) throw dbErr;
+      toast(`Strumentale di "${song.title}" in vendita.`);
+    } catch (err) {
+      toast('Errore: ' + err.message);
+    }
+    loadInstrumentals();
+  });
+  label.append(input);
+  li.append(label);
+  return li;
+}
+
 // --- Richieste e iscrizioni ---
 // I testi arrivano dal pubblico: si inseriscono solo con textContent, mai come HTML.
 function inboxRow(title, meta, body) {
@@ -480,6 +530,7 @@ async function publish(e) {
 
   closeWiz();
   loadLimbo();
+  loadInstrumentals();
   toast(`"${title}" pubblicato nel catalogo!`);
 }
 
