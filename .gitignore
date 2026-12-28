@@ -13,3 +13,5 @@ src-backup/
 .DS_Store
 
 supabase/.branches/
+
+.wrangler/
