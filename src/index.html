@@ -65,6 +65,36 @@
       </article>
     </div>
   </section>
+
+  <section id="eventi" class="mt-10 rounded-2xl p-5 bg-[var(--card)] border border-zinc-800" aria-labelledby="h-ev">
+    <h2 id="h-ev" class="text-xl font-bold">Prenota Azyria per un evento live</h2>
+    <form class="contact-form" data-form="evento" data-ok="Richiesta inviata! Ti risponderemo via email.">
+      <label class="lbl" for="evN">Nome / Organizzazione</label><input id="evN" name="name" required maxlength="100" class="fld" autocomplete="name">
+      <label class="lbl" for="evE">Email</label><input id="evE" name="email" type="email" required maxlength="254" class="fld" autocomplete="email">
+      <div class="grid sm:grid-cols-2 gap-x-3">
+        <div><label class="lbl" for="evT">Tipo di evento</label><select id="evT" name="type" class="fld"><option>Serata / Rave</option><option>Cerimonia / Ritiro</option><option>Festival</option><option>Evento privato</option></select></div>
+        <div><label class="lbl" for="evD">Data indicativa (facoltativa)</label><input id="evD" name="date" type="date" class="fld"></div>
+      </div>
+      <label class="lbl" for="evM">Dettagli</label><textarea id="evM" name="message" rows="4" required maxlength="2000" class="fld" placeholder="Luogo, orari, tipo di serata…"></textarea>
+        <div class="sr-only" aria-hidden="true"><label>Lascia vuoto <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button type="submit" class="mt-4 w-full bg-white text-black font-bold rounded-full py-3 active:scale-95 transition disabled:opacity-50">Richiedi disponibilità</button>
+      <p class="form-status text-sm mt-3" role="status"></p>
+    </form>
+  </section>
+
+  <section id="community" class="mt-10 rounded-2xl p-5 border border-violet-500/40 bg-[var(--card)]" aria-labelledby="h-com">
+    <h2 id="h-com" class="text-xl font-bold">Entra nella community</h2>
+    <p class="text-sm text-zinc-400 mt-1">Novità, brani esclusivi e il lancio dell’app.</p>
+    <form class="contact-form" data-form="newsletter" data-ok="Ci siamo quasi: apri l’email che ti abbiamo inviato e conferma l’iscrizione. Controlla anche lo spam.">
+      <label class="lbl" for="nN">Nome (facoltativo)</label><input id="nN" name="name" maxlength="100" class="fld" autocomplete="given-name">
+      <label class="lbl" for="nE">Email</label><input id="nE" name="email" type="email" required maxlength="254" class="fld" autocomplete="email">
+      <!-- Il testo del consenso va tenuto uguale a CONSENT_TEXT nella funzione contact. -->
+      <label class="flex gap-2 items-start text-xs text-zinc-300 mt-3"><input name="consent" type="checkbox" required class="mt-0.5"> <span>Acconsento a ricevere via email la newsletter e le comunicazioni promozionali di Azyria. Posso disiscrivermi quando voglio.</span></label>
+        <div class="sr-only" aria-hidden="true"><label>Lascia vuoto <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button type="submit" class="mt-4 w-full bg-[var(--violet)] font-bold rounded-full py-3 active:scale-95 transition disabled:opacity-50">Iscriviti</button>
+      <p class="form-status text-sm mt-3" role="status"></p>
+    </form>
+  </section>
 </div>
 
 <footer class="mt-10 mb-4 text-center px-4">
@@ -112,5 +142,6 @@
 </div>
 
 <script type="module" src="/js/main.js"></script>
+<script type="module" src="/js/forms.js"></script>
 </body>
 </html>

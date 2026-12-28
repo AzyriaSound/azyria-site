@@ -70,3 +70,9 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/my-purchases/deno.json"
 entrypoint = "./functions/my-purchases/index.ts"
+
+[functions.contact]
+enabled = true
+verify_jwt = false
+import_map = "./functions/contact/deno.json"
+entrypoint = "./functions/contact/index.ts"

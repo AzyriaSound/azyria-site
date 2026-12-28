@@ -50,6 +50,7 @@ function showAdmin() {
   adminSection.hidden = false;
   logoutBtn.hidden = false;
   loadLimbo();
+  loadInbox();
 }
 
 // --- Login ---
@@ -282,6 +283,47 @@ async function loadLimbo() {
       return;
     }
   };
+}
+
+// --- Richieste e iscrizioni ---
+// I testi arrivano dal pubblico: si inseriscono solo con textContent, mai come HTML.
+function inboxRow(title, meta, body) {
+  const li = document.createElement('li');
+  li.className = 'p-3 rounded-xl bg-[var(--card)]';
+  [[title, 'font-bold break-words'], [meta, 'text-xs text-zinc-400 break-words'], [body, 'text-sm mt-2 whitespace-pre-wrap break-words']]
+    .forEach(([text, className]) => {
+      if (!text) return;
+      const p = document.createElement('p');
+      p.className = className;
+      p.textContent = text;
+      li.append(p);
+    });
+  return li;
+}
+
+async function loadInbox() {
+  const when = (iso) => new Date(iso).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
+  const [requests, contacts] = await Promise.all([
+    supabase.from('requests').select('kind, name, email, payload, created_at', { count: 'exact' })
+      .order('created_at', { ascending: false }).limit(100),
+    supabase.from('contacts').select('name, email, consent_at', { count: 'exact' })
+      .order('created_at', { ascending: false }).limit(100),
+  ]);
+
+  const show = (list, counter, result, toRow) => {
+    $(counter).textContent = result.count ?? '';
+    const rows = result.error ? [inboxRow('Errore: ' + result.error.message)] : result.data.map(toRow);
+    $(list).replaceChildren(...(rows.length ? rows : [inboxRow('', 'Ancora nulla.')]));
+  };
+
+  show('#requests', '#reqN', requests, (r) => {
+    const p = r.payload || {};
+    return r.kind === 'evento'
+      ? inboxRow(`${p.type || 'Evento'} · ${r.name || ''}`, [r.email, p.date && `per il ${p.date}`, `ricevuta ${when(r.created_at)}`].filter(Boolean).join(' · '), p.message)
+      : inboxRow('Canzone su misura', `${r.email} · ricevuta ${when(r.created_at)}`, p.description);
+  });
+  show('#contacts', '#conN', contacts, (c) =>
+    inboxRow(c.email, [c.name, c.consent_at && `consenso ${when(c.consent_at)}`].filter(Boolean).join(' · ')));
 }
 
 // --- Wizard ---
