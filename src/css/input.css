@@ -4,6 +4,7 @@
 @source "../admin.html";
 @source "../grazie.html";
 @source "../account.html";
+@source "../privacy.html";
 @source "../js/**/*.js";
 
 :root {
@@ -12,6 +13,10 @@
   --card2: #22222c;
   --accent: #1ed760;
   --violet: #8b5cf6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
 }
 
 body {
