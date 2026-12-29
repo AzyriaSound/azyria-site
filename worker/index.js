@@ -113,9 +113,10 @@ async function translate(texts, from, to, env) {
       { role: 'user', content: numbered },
     ],
     temperature: 0.2,
-    max_completion_tokens: 12000,
+    max_completion_tokens: 4000,
     chat_template_kwargs: { enable_thinking: false },
   });
+  console.log('Traduzione', to, JSON.stringify(result.usage));
   const answer = result.choices?.[0]?.message?.content ?? result.response ?? '';
 
   const lines = new Array(texts.length).fill('');
@@ -125,6 +126,17 @@ async function translate(texts, from, to, env) {
   const missing = lines.filter((line) => !line).length;
   if (missing > texts.length * 0.05) throw new Error(`traduzione incompleta: mancano ${missing} righe su ${texts.length}`);
   return lines;
+}
+
+// I ritornelli si traducono una volta sola e i testi lunghi a blocchi in parallelo: si aspetta meno.
+const BLOCK = 24;
+async function translateAll(texts, from, to, env) {
+  const unique = [...new Set(texts)];
+  const blocks = [];
+  for (let i = 0; i < unique.length; i += BLOCK) blocks.push(unique.slice(i, i + BLOCK));
+  const done = (await Promise.all(blocks.map((block) => translate(block, from, to, env)))).flat();
+  const byText = new Map(unique.map((text, i) => [text, done[i]]));
+  return texts.map((text) => byText.get(text));
 }
 
 // Ogni traduzione si fa una volta sola e resta salvata: cambia solo se cambia il testo.
@@ -142,8 +154,12 @@ async function translation(key, to, env, ctx) {
 
   let translated = await env.TRANSLATIONS.get(saved, 'json');
   if (!translated) {
-    translated = await translate(texts, song.language, to, env);
-    ctx.waitUntil(env.TRANSLATIONS.put(saved, JSON.stringify(translated)));
+    const work = translateAll(texts, song.language, to, env).then(async (result) => {
+      await env.TRANSLATIONS.put(saved, JSON.stringify(result));
+      return result;
+    });
+    ctx.waitUntil(work.catch(() => {})); // si salva anche se chi l'ha chiesta chiude la pagina
+    translated = await work;
   }
   let i = 0;
   return json({ lines: lines.map((line) => line && translated[i++]) }, 200, { 'Cache-Control': 'public, max-age=300' });
