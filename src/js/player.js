@@ -1,6 +1,5 @@
 // player.js — riproduzione, coda, casuale, ripetizione e schermata "In riproduzione"
 import { publicUrl, supabase } from './api.js';
-import { hasPlayStatsConsent } from './consent.js';
 import { $, coverUrl, fmt, ICON, iconButton, readStore, setupDialog, show, songRow, toast, writeStore } from './ui.js';
 
 const STORE = 'azyria_player';
@@ -19,26 +18,18 @@ const find = (id) => songs.find((s) => s.id === id);
 export const currentSong = () => find(queue[qi]) ?? null;
 
 // --- Conteggio degli ascolti ---
-let visitorId = null;
+// Codice casuale che vive solo in questa pagina: non si salva nel browser e non riconosce chi torna.
+const visitorId = crypto.randomUUID();
 const recordedSongIds = new Set();
 // Ascolto in corso: brano in riproduzione, secondi effettivi, ultima posizione letta.
 let listen = { song: null, seconds: 0, lastTime: null, sent: false };
 
-function getVisitorId() {
-  visitorId ??= sessionStorage.getItem('azyria_visitor_id');
-  if (!visitorId) {
-    visitorId = crypto.randomUUID();
-    sessionStorage.setItem('azyria_visitor_id', visitorId);
-  }
-  return visitorId;
-}
-
 async function recordPlay(song) {
-  if (!hasPlayStatsConsent() || recordedSongIds.has(song.id)) return;
+  if (recordedSongIds.has(song.id)) return;
   recordedSongIds.add(song.id);
   try {
     const { error } = await supabase.functions.invoke('record-play', {
-      body: { songId: song.id, visitorId: getVisitorId() },
+      body: { songId: song.id, visitorId },
     });
     if (error) throw error;
   } catch (error) {
@@ -55,11 +46,6 @@ function startListen(song) {
 function trackListen() {
   if (!listen.song || listen.sent) return;
 
-  // Senza consenso non si conta nulla: si parte da zero quando viene dato.
-  if (!hasPlayStatsConsent()) {
-    startListen(listen.song);
-    return;
-  }
   if (audio.seeking) {
     listen.lastTime = null;
     return;
@@ -310,6 +296,12 @@ export function openNowPlaying() {
 export const markPlaying = () => $('#c' + CSS.escape(currentSong()?.id ?? '-'))?.classList.add('playing');
 
 export function setupPlayer(published, visibleIds) {
+  // Dati lasciati dalla vecchia richiesta di consenso, non più usati.
+  try {
+    localStorage.removeItem('azyria_play_stats_consent_v1');
+    sessionStorage.removeItem('azyria_visitor_id');
+  } catch { /* memoria del browser non disponibile */ }
+
   songs = published;
   fallbackQueue = visibleIds;
   audio = new Audio();
