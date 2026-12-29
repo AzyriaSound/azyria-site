@@ -58,7 +58,7 @@ export function toLrc(lines) {
 
 // Codici delle lingue proposte nei menu; i nomi li fornisce il browser.
 export const LANGUAGES = [
-  'it', 'en', 'es', 'fr', 'de', 'pt', 'nap', 'scn', 'sc', 'la', 'af', 'am', 'ar', 'az', 'be', 'bg', 'bn', 'bs', 'ca',
+  'it', 'en', 'es', 'fr', 'de', 'pt', 'nap', 'scn', 'sc', 'lmo', 'la', 'af', 'am', 'ar', 'az', 'be', 'bg', 'bn', 'bs', 'ca',
   'cs', 'cy', 'da', 'el', 'eo', 'et', 'eu', 'fa', 'fi', 'fil', 'ga', 'gl', 'gu', 'he', 'hi', 'hr', 'hu', 'hy', 'id',
   'is', 'ja', 'ka', 'kk', 'km', 'kn', 'ko', 'lt', 'lv', 'mk', 'ml', 'mn', 'mr', 'ms', 'mt', 'my', 'ne', 'nl', 'no',
   'pa', 'pl', 'qu', 'ro', 'ru', 'si', 'sk', 'sl', 'sq', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'uz',
@@ -67,8 +67,8 @@ export const LANGUAGES = [
 
 // Alcuni browser non conoscono i nomi di queste lingue.
 const LOCAL_NAMES = {
-  it: { nap: 'Napoletano', scn: 'Siciliano', sc: 'Sardo' },
-  en: { nap: 'Neapolitan', scn: 'Sicilian', sc: 'Sardinian' },
+  it: { nap: 'Napoletano', scn: 'Siciliano', sc: 'Sardo', lmo: 'Lombardo' },
+  en: { nap: 'Neapolitan', scn: 'Sicilian', sc: 'Sardinian', lmo: 'Lombard' },
 };
 
 export function languageName(code, inLanguage = 'it') {
