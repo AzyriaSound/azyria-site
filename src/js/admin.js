@@ -158,6 +158,29 @@ async function limboUrl(path) {
   return data.signedUrl;
 }
 
+// WhatsApp ignora le anteprime sopra i 600 KB: le copertine pesanti si riducono prima dell'invio.
+const MAX_COVER_BYTES = 500 * 1024;
+async function lightCover(blob) {
+  if (blob.type === 'image/jpeg' && blob.size <= MAX_COVER_BYTES) return blob;
+  const image = await createImageBitmap(blob);
+  const scale = Math.min(1, 1200 / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0e0e12'; // sfondo del sito, per le immagini trasparenti
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+  let light;
+  for (const quality of [0.88, 0.75, 0.6]) {
+    light = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', quality));
+    if (!light) throw new Error('Copertina non leggibile');
+    if (light.size <= MAX_COVER_BYTES) break;
+  }
+  return light;
+}
+
 // --- Upload ZIP ---
 const zipInput = $('#zip-input');
 const uploadStatus = $('#upload-status');
@@ -186,7 +209,7 @@ zipInput.addEventListener('change', async (e) => {
     // I file estratti dallo ZIP non hanno un tipo: va indicato qui.
     const mp3Blob = new Blob([await zip.file(mp3File).async('blob')], { type: 'audio/mpeg' });
     let coverBlob = null;
-    if (jpgFile) coverBlob = new Blob([await zip.file(jpgFile).async('blob')], { type: 'image/jpeg' });
+    if (jpgFile) coverBlob = await lightCover(new Blob([await zip.file(jpgFile).async('blob')], { type: 'image/jpeg' }));
 
     let baseSlug = (meta.title || 'senza-titolo')
       .toLowerCase()
@@ -495,7 +518,14 @@ async function publish(e) {
 
   // Se è stata caricata una nuova copertina, caricala in limbo
   if (wizImg) {
-    const blob = await (await fetch(wizImg)).blob();
+    let blob;
+    try {
+      blob = await lightCover(await (await fetch(wizImg)).blob());
+    } catch (err) {
+      console.error(err);
+      toast('Copertina non leggibile: usa un file JPG o PNG.');
+      return;
+    }
     const coverPath = `${wizItem.slug}.jpg`;
     const { error: coverErr } = await supabase.storage
       .from('limbo')
