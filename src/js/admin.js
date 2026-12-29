@@ -1,5 +1,5 @@
 // admin.js — logica del backoffice con grafica del prototipo
-import { publicUrl, supabase } from './api.js';
+import { fetchPhonePrefixes, publicUrl, supabase } from './api.js';
 import { TAGS } from './config.js';
 import { hasTimes, languageOptions } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
@@ -81,6 +81,7 @@ function showAdmin() {
   adminSection.hidden = false;
   setMenuAdmin(true);
   loadSongs();
+  loadPrefixes();
   loadInbox();
 }
 
@@ -480,12 +481,72 @@ async function loadInbox() {
   show('#requests', '#reqN', requests, (r) => {
     const p = r.payload || {};
     return r.kind === 'evento'
-      ? inboxRow(`${p.type || 'Evento'} · ${r.name || ''}`, [r.email, p.date && `per il ${p.date}`, `ricevuta ${when(r.created_at)}`].filter(Boolean).join(' · '), p.message)
+      ? inboxRow(`${p.type || 'Evento'} · ${r.name || ''}`, [p.organization, r.email, p.phone, p.date && `per il ${p.date}`, `ricevuta ${when(r.created_at)}`].filter(Boolean).join(' · '), p.message)
       : inboxRow('Canzone su misura', `${r.email} · ricevuta ${when(r.created_at)}`, p.description);
   });
   show('#contacts', '#conN', contacts, (c) =>
     inboxRow(c.email, [c.name, c.consent_at && `consenso ${when(c.consent_at)}`].filter(Boolean).join(' · ')));
 }
+
+// --- Prefissi telefonici del modulo eventi ---
+const prefixList = $('#prefixList');
+
+function prefixRow({ country = '', prefix = '+' } = {}) {
+  const li = document.createElement('li');
+  li.className = 'flex items-center gap-2';
+  const field = (value, label, className, attributes) => {
+    const input = document.createElement('input');
+    Object.assign(input, { value, required: true, className: `fld ${className}`, ...attributes });
+    input.style.marginTop = 0;
+    input.setAttribute('aria-label', label);
+    return input;
+  };
+  const button = (text, label, onClick) => {
+    const b = document.createElement('button');
+    Object.assign(b, { type: 'button', textContent: text, className: 'chip shrink-0' });
+    b.setAttribute('aria-label', label);
+    b.addEventListener('click', onClick);
+    return b;
+  };
+  li.append(
+    field(country, 'Paese', 'min-w-0 flex-1', { maxLength: 60 }),
+    field(prefix, 'Prefisso', 'shrink-0 !w-20', { maxLength: 5, pattern: '\\+[1-9][0-9]{0,3}', title: 'Ad esempio +39' }),
+    button('↑', 'Sposta su', () => li.previousElementSibling?.before(li)),
+    button('×', 'Elimina', () => li.remove()),
+  );
+  return li;
+}
+
+async function loadPrefixes() {
+  try {
+    prefixList.replaceChildren(...(await fetchPhonePrefixes()).map(prefixRow));
+  } catch (err) {
+    $('#prefixStatus').textContent = 'Errore: ' + err.message;
+  }
+}
+
+$('#prefixAdd').addEventListener('click', () => {
+  const row = prefixRow();
+  prefixList.append(row);
+  row.querySelector('input').focus();
+});
+
+$('#prefixes').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const items = [...prefixList.children].map((li) => {
+    const [country, prefix] = [...li.querySelectorAll('input')].map((input) => input.value.trim());
+    return { country, prefix };
+  });
+  if (!items.length) {
+    $('#prefixStatus').textContent = 'Serve almeno una voce.';
+    return;
+  }
+  e.submitter.disabled = true;
+  const { error } = await supabase.rpc('set_phone_prefixes', { items });
+  e.submitter.disabled = false;
+  $('#prefixStatus').textContent = !error ? 'Prefissi salvati: il modulo è già aggiornato.'
+    : error.code === '23505' ? 'Lo stesso paese compare due volte.' : 'Errore: ' + error.message;
+});
 
 // --- Scheda di modifica: vale per i brani in limbo e per quelli pubblicati ---
 const EMPTY_COVER = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#22222c"/></svg>');

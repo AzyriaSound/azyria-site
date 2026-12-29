@@ -108,6 +108,22 @@
       <ul id="requests" class="space-y-2 mt-3"></ul>
     </section>
 
+    <section class="mt-10" aria-labelledby="h-pre">
+      <h2 id="h-pre" class="text-xl font-bold">Prefissi telefonici</h2>
+      <p class="text-sm text-zinc-400 mt-1">Le voci del menu nel modulo eventi. La prima è quella già selezionata.</p>
+      <details class="mt-3">
+        <summary class="cursor-pointer chip inline-block">Modifica le voci</summary>
+        <form id="prefixes">
+          <ul id="prefixList" class="mt-3 space-y-2"></ul>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button type="button" id="prefixAdd" class="chip">+ Aggiungi voce</button>
+            <button type="submit" class="bg-white text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition disabled:opacity-50">Salva i prefissi</button>
+          </div>
+          <p id="prefixStatus" role="status" class="text-sm text-zinc-300 mt-2"></p>
+        </form>
+      </details>
+    </section>
+
     <section class="mt-10 mb-6" aria-labelledby="h-con">
       <h2 id="h-con" class="text-xl font-bold">Iscrizioni alla newsletter <span id="conN" class="tag"></span></h2>
       <p class="text-sm text-zinc-400 mt-1">Chi ha chiesto di iscriversi. Le conferme e le disiscrizioni si vedono in Brevo.</p>

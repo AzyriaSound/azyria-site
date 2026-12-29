@@ -82,8 +82,18 @@
   <section id="eventi" class="mt-10 rounded-2xl p-5 bg-[var(--card)] border border-zinc-800" aria-labelledby="h-ev">
     <h2 id="h-ev" class="text-xl font-bold">Prenota Azyria per un evento live</h2>
     <form class="contact-form" data-form="evento" data-ok="Richiesta inviata! Ti risponderemo via email.">
-      <label class="lbl" for="evN">Nome / Organizzazione</label><input id="evN" name="name" required maxlength="100" class="fld" autocomplete="name">
+      <div class="grid sm:grid-cols-2 gap-x-3">
+        <div><label class="lbl" for="evN">Nome</label><input id="evN" name="firstName" required maxlength="60" class="fld" autocomplete="given-name"></div>
+        <div><label class="lbl" for="evC">Cognome</label><input id="evC" name="lastName" required maxlength="60" class="fld" autocomplete="family-name"></div>
+      </div>
+      <label class="lbl" for="evO">Organizzazione (facoltativa)</label><input id="evO" name="organization" maxlength="100" class="fld" autocomplete="organization">
       <label class="lbl" for="evE">Email</label><input id="evE" name="email" type="email" required maxlength="254" class="fld" autocomplete="email">
+      <label class="lbl" for="evP">Telefono</label>
+      <div class="flex gap-2">
+        <!-- Le voci si modificano dal backoffice; questa resta se l'elenco non si carica. -->
+        <select id="evPre" name="phonePrefix" aria-label="Prefisso telefonico" class="fld w-2/5 shrink-0"><option value="+39">Italia +39</option></select>
+        <input id="evP" name="phone" type="tel" inputmode="tel" required minlength="4" maxlength="20" class="fld min-w-0" autocomplete="tel-national" placeholder="333 123 4567">
+      </div>
       <div class="grid sm:grid-cols-2 gap-x-3">
         <div><label class="lbl" for="evT">Tipo di evento</label><select id="evT" name="type" class="fld"><option>Serata / Rave</option><option>Cerimonia / Ritiro</option><option>Festival</option><option>Evento privato</option></select></div>
         <div><label class="lbl" for="evD">Data indicativa (facoltativa)</label><input id="evD" name="date" type="date" class="fld"></div>
@@ -160,9 +170,10 @@
   <div class="flex justify-between items-center"><h2 id="nHead" class="text-sm tracking-widest text-violet-300 uppercase">In riproduzione</h2><button type="button" data-close aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button></div>
   <p id="nEmpty" class="text-zinc-400 py-6 text-center">Scegli un brano dal catalogo per iniziare.</p>
   <div id="nBody" hidden>
-    <img id="nCover" alt="" class="w-full max-w-[260px] aspect-square object-cover rounded-2xl mx-auto mt-3 shadow-xl bg-zinc-800">
+    <div id="nMain">
+    <img id="nCover" alt="" class="w-full max-w-[min(260px,32vh)] aspect-square object-cover rounded-2xl mx-auto mt-3 shadow-xl bg-zinc-800">
     <div class="flex items-center gap-1 mt-4">
-      <div class="min-w-0 flex-1"><p id="nTitle" class="text-xl font-extrabold break-words"></p><p id="nTags" class="text-sm text-zinc-400"></p></div>
+      <div class="min-w-0 flex-1"><p id="nTitle" class="text-xl font-extrabold break-words"></p><p id="nTags" class="text-sm text-zinc-400 line-clamp-2"></p></div>
       <button type="button" data-like="" class="shrink-0 p-2 text-[var(--accent)] active:scale-90 transition"></button>
       <button type="button" data-menu="" aria-label="Altre azioni" class="shrink-0 p-2 text-zinc-300 active:scale-90 transition"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></button>
     </div>
@@ -175,7 +186,9 @@
       <button id="nNext" type="button" aria-label="Brano successivo" class="p-2 active:scale-90 transition"></button>
       <button id="nRepeat" type="button" class="toggle p-2 active:scale-90 transition"></button>
     </div>
+    </div>
     <section id="nLyrics" aria-label="Testo del brano"></section>
+    <div id="nMore">
     <div class="flex items-center gap-4 mt-4 text-sm text-zinc-400">
       <label id="nVolumeBox" class="flex items-center gap-2 flex-1 min-w-0">Volume <input id="nVolume" type="range" min="0" max="100"></label>
       <label class="flex items-center gap-2 shrink-0">Velocità
@@ -185,6 +198,7 @@
     <div class="flex items-center justify-between mt-6"><h3 class="font-bold">Prossimi in coda</h3><button id="nClear" type="button" class="chip active:scale-95">Svuota</button></div>
     <ul id="nQueue" class="mt-1"></ul>
     <p id="nQueueEmpty" class="text-sm text-zinc-400 mt-2">Nessun altro brano in coda.</p>
+    </div>
   </div>
 </dialog>
 

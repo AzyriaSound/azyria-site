@@ -2,7 +2,7 @@
 import { fetchPublishedSongs, fetchPublicStats } from './api.js';
 import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './cart.js';
 import { createLyricsView } from './lyrics-view.js';
-import { markPlaying, playList, setupPlayer } from './player.js';
+import { markPlaying, onTime, playFromTime, playList, setupPlayer } from './player.js';
 import { paintLikes, setupLibrary } from './library.js';
 import { allTags, cleanTags, escapeHtml as esc } from './text.js';
 import { $, coverUrl, ICON, share, songLink } from './ui.js';
@@ -151,7 +151,14 @@ function setupModal() {
 
   $('#mShare').addEventListener('click', () => share(`${openedSong.title} · ${openedSong.artist}`, songLink(openedSong)));
 
-  lyrics = createLyricsView($('#mLyrics'));
+  lyrics = createLyricsView($('#mLyrics'), {
+    onSeek: (time) => {
+      const ids = visibleSongs.map(s => s.id);
+      playFromTime(openedSong, ids.includes(openedSong.id) ? ids : [openedSong.id], time);
+    },
+  });
+  // Il testo della scheda segue la musica quando suona proprio quel brano.
+  onTime((song, time) => lyrics.tick(song && song === openedSong ? time : -1));
 
   $('#modal').addEventListener('click', (e) => {
     if (e.target === $('#modal')) closeModal();

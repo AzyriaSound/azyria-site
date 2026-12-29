@@ -41,6 +41,13 @@ export function publicUrl(bucket, path) {
   return data.publicUrl;
 }
 
+export async function fetchPhonePrefixes() {
+  const { data, error } = await supabase.from('phone_prefixes')
+    .select('country, prefix').order('position');
+  if (error) throw error;
+  return data;
+}
+
 export async function fetchPublicStats() {
   const { data, error } = await supabase.rpc('public_stats');
   if (error) throw error;
