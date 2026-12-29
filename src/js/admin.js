@@ -691,7 +691,8 @@ async function pickLrc(file) {
 const masterBucket = (song) => song.status === 'limbo' ? 'limbo' : 'masters';
 
 async function download(bucket, path) {
-  const { data, error } = await supabase.storage.from(bucket).download(path);
+  const { data, error } = await supabase.storage.from(bucket)
+    .download(path, {}, { cache: 'no-store' }); // mai una copia vecchia: verrebbe ricaricata al posto di quella giusta
   if (error) throw error;
   return data;
 }
@@ -713,6 +714,7 @@ async function readFromMp3() {
     const timed = (lrc) => JSON.stringify(parseLrc(lrc ?? '').filter((line) => !line.gap));
     if (timed(found.synced) !== timed($('#wLrc').value)) put('#wLrc', found.synced, 'testo sincronizzato');
     put('#wLang', found.language, 'lingua');
+    put('#wS', found.story, 'storia');
     if (found.tags?.length) { setTags(cleanTags([...formTags(), ...found.tags])); filled.push('tag'); }
     wizStatus(filled.length ? `Letti dal file: ${filled.join(', ')}. Controlla e salva.` : 'Il file MP3 non contiene altri dati.');
   } catch (err) {
@@ -733,7 +735,7 @@ const coverBytes = async (blob) => ({
 });
 
 const instrumentalDetails = (song) =>
-  ({ title: `${song.title} (strumentale)`, artist: song.artist, tags: song.tags, language: null, lyrics: null, synced_lyrics: null });
+  ({ title: `${song.title} (strumentale)`, artist: song.artist, tags: song.tags, story: song.story, language: null, lyrics: null, synced_lyrics: null });
 
 // Aggiorna i dati dentro gli MP3 in vendita, senza toccare l'audio.
 async function retagFiles(song) {
