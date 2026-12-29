@@ -4,7 +4,8 @@
   "description": "",
   "main": "config.js",
   "scripts": {
-    "build": "npx @tailwindcss/cli -i src/css/input.css -o dist/styles.css --minify && node scripts/copy.js"
+    "build": "npx @tailwindcss/cli -i src/css/input.css -o dist/styles.css --minify && node scripts/copy.js && npm run vendor",
+    "vendor": "esbuild scripts/vendor/*.js --bundle --minify --format=esm --target=es2022 --legal-comments=eof --outdir=dist/js/vendor"
   },
   "repository": {
     "type": "git",
@@ -19,9 +20,11 @@
   },
   "homepage": "https://github.com/AzyriaSound/aziria-site#readme",
   "dependencies": {
-    "@supabase/supabase-js": "^2.121.0",
+    "@breezystack/lamejs": "1.2.7",
+    "@supabase/supabase-js": "2.121.0",
     "@tailwindcss/cli": "^4.3.5",
-    "jszip": "^3.10.2"
+    "esbuild": "0.28.2",
+    "jszip": "3.10.2"
   },
   "devDependencies": {
     "supabase": "^3.8.0",

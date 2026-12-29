@@ -1,5 +1,5 @@
-import Stripe from 'https://esm.sh/stripe@14?target=denonext';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import Stripe from 'npm:stripe@14.25.0';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 import { fromMetadata } from '../_shared/items.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
     return new Response('ok', { status: 200 });
   }
 
-  const session = event.data.object;
+  const session = event.data.object as Stripe.Checkout.Session;
 
   if (session.payment_status !== 'paid') {
     console.log(`Sessione non ancora pagata: ${session.id}`);

@@ -7,7 +7,6 @@
   <title>Backoffice — Note Sintetiche</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js"></script>
 </head>
 <body>
 
@@ -16,10 +15,25 @@
     <p class="text-xs tracking-widest text-violet-300 uppercase">Azyria · Backoffice</p>
     <h1 class="text-3xl font-extrabold tracking-tight"><a href="/">Note Sintetiche</a></h1>
   </div>
-  <div class="flex gap-2 shrink-0">
-    <a href="/" class="chip" style="background:var(--card2)">← Sito</a>
-    <button id="logout" class="chip" style="background:var(--card2)" hidden>Logout</button>
-  </div>
+  <nav id="menu" class="relative shrink-0" aria-label="Menu backoffice">
+    <button type="button" id="menu-btn" class="chip" aria-expanded="false" aria-controls="menu-panel">☰ Menu</button>
+    <div id="menu-panel" class="absolute right-0 top-full mt-2 z-40 w-56 p-2 rounded-2xl bg-[var(--card2)] border border-zinc-700 shadow-xl" hidden>
+      <a href="/" class="block w-full text-left rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-white/10">← Sito</a>
+      <!-- Solo indirizzi: mai chiavi o token nei link. Ogni servizio chiede il proprio accesso. -->
+      <div id="menu-dashboards" class="border-t border-zinc-700 mt-2 pt-2" hidden>
+        <p class="px-3 py-1 text-xs text-zinc-400">Dashboard</p>
+        <a href="https://app.brevo.com" target="_blank" rel="noopener noreferrer" class="block w-full text-left rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-white/10">Brevo <span class="text-zinc-400" aria-hidden="true">↗</span><span class="sr-only">(si apre in una nuova scheda)</span></a>
+        <a href="https://dash.cloudflare.com" target="_blank" rel="noopener noreferrer" class="block w-full text-left rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-white/10">Cloudflare <span class="text-zinc-400" aria-hidden="true">↗</span><span class="sr-only">(si apre in una nuova scheda)</span></a>
+        <a href="https://github.com/AzyriaSound/azyria-site" target="_blank" rel="noopener noreferrer" class="block w-full text-left rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-white/10">GitHub <span class="text-zinc-400" aria-hidden="true">↗</span><span class="sr-only">(si apre in una nuova scheda)</span></a>
+        <a href="https://dashboard.stripe.com" target="_blank" rel="noopener noreferrer" class="block w-full text-left rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-white/10">Stripe <span class="text-zinc-400" aria-hidden="true">↗</span><span class="sr-only">(si apre in una nuova scheda)</span></a>
+        <a href="https://suno.com" target="_blank" rel="noopener noreferrer" class="block w-full text-left rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-white/10">Suno <span class="text-zinc-400" aria-hidden="true">↗</span><span class="sr-only">(si apre in una nuova scheda)</span></a>
+        <a href="https://supabase.com/dashboard/project/ilulxdyvuqarfiqlteex" target="_blank" rel="noopener noreferrer" class="block w-full text-left rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-white/10">Supabase <span class="text-zinc-400" aria-hidden="true">↗</span><span class="sr-only">(si apre in una nuova scheda)</span></a>
+      </div>
+      <div id="menu-logout" class="border-t border-zinc-700 mt-2 pt-2" hidden>
+        <button type="button" id="logout" class="block w-full text-left rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-white/10 text-red-300 cursor-pointer">Logout</button>
+      </div>
+    </div>
+  </nav>
 </header>
 
 <main class="max-w-4xl mx-auto px-4">
@@ -95,20 +109,20 @@
 </main>
 
 <!-- Wizard profilazione -->
-<div id="wiz" class="hidden fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center" onclick="if(event.target===this)closeWiz()">
-  <form onsubmit="publish(event)" role="dialog" aria-modal="true" aria-labelledby="wTitle" class="up bg-[var(--card)] w-full sm:max-w-xl max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
+<div id="wiz" class="hidden fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center">
+  <form id="wForm" role="dialog" aria-modal="true" aria-labelledby="wTitle" class="up bg-[var(--card)] w-full sm:max-w-xl max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
     <div class="flex justify-between items-center">
       <h3 id="wTitle" class="text-xl font-extrabold">Profila Brano</h3>
-      <button type="button" onclick="closeWiz()" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button>
+      <button type="button" id="wClose" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button>
     </div>
     <p id="wFile" class="text-xs text-zinc-400"></p>
-    <button type="button" onclick="demoFill()" class="text-xs text-violet-300 underline underline-offset-2 mt-1">Compila con dati d'esempio</button>
+    <button type="button" id="wDemo" class="text-xs text-violet-300 underline underline-offset-2 mt-1">Compila con dati d'esempio</button>
 
     <div class="flex gap-4 items-end mt-3">
       <img id="wImg" alt="Anteprima copertina" class="w-28 h-28 object-cover rounded-xl bg-zinc-800 shrink-0">
       <div class="flex-1">
         <label class="lbl" style="margin-top:0" for="wCov">Copertina (immagine quadrata)</label>
-        <input id="wCov" type="file" accept="image/*" class="text-xs w-full" onchange="pickCover(this)">
+        <input id="wCov" type="file" accept="image/*" class="text-xs w-full">
       </div>
     </div>
 

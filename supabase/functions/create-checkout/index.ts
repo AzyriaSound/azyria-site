@@ -1,5 +1,5 @@
-import Stripe from 'npm:stripe@14';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import Stripe from 'npm:stripe@14.25.0';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 import { getCustomer, paidItems } from '../_shared/customer.ts';
 import { FILES, isFile, MAX_ITEMS, type PaidItem, parseItems, priceId, toMetadata } from '../_shared/items.ts';
 

@@ -3,10 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <script>
-    // Il link di accesso ricevuto via email può riportare qui: si prosegue nell'account.
-    if (/[#&](access_token|error_code)=/.test(location.hash)) location.replace('/account.html' + location.hash);
-  </script>
+  <script src="/js/auth-redirect.js"></script>
   <title>Azyria · Note Sintetiche</title>
   <meta name="description" content="Catalogo dei brani di Azyria. Ascolto libero, download e brani su misura.">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700;800&display=swap" rel="stylesheet">
