@@ -1,6 +1,7 @@
 // admin.js — logica del backoffice con grafica del prototipo
 import { supabase } from './api.js';
 import { TAGS } from './config.js';
+import JSZip from './vendor/jszip.js';
 
 // --- Riferimenti DOM ---
 const $ = (sel) => document.querySelector(sel);
@@ -9,6 +10,8 @@ const loginError = $('#login-error');
 const loginSection = $('#login-section');
 const adminSection = $('#admin-section');
 const logoutBtn = $('#logout');
+const menuBtn = $('#menu-btn');
+const menuPanel = $('#menu-panel');
 
 // --- Stato ---
 let limboItems = []; // brani in limbo (con status='limbo')
@@ -25,6 +28,31 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
 }
+
+// --- Menu ---
+function setMenu(open) {
+  menuPanel.hidden = !open;
+  menuBtn.setAttribute('aria-expanded', String(open));
+}
+
+// Dashboard e logout compaiono solo dopo l'accesso
+function setMenuAdmin(isAdmin) {
+  $('#menu-dashboards').hidden = !isAdmin;
+  $('#menu-logout').hidden = !isAdmin;
+}
+
+menuBtn.addEventListener('click', () => setMenu(menuPanel.hidden));
+menuPanel.addEventListener('click', (e) => {
+  if (e.target.closest('a')) setMenu(false);
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#menu')) setMenu(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || menuPanel.hidden) return;
+  setMenu(false);
+  menuBtn.focus();
+});
 
 // --- Sessione ---
 async function checkSession() {
@@ -48,7 +76,7 @@ async function checkSession() {
 function showAdmin() {
   loginSection.hidden = true;
   adminSection.hidden = false;
-  logoutBtn.hidden = false;
+  setMenuAdmin(true);
   loadLimbo();
   loadInstrumentals();
   loadInbox();
@@ -73,13 +101,14 @@ logoutBtn.addEventListener('click', async () => {
   await supabase.auth.signOut();
   loginSection.hidden = false;
   adminSection.hidden = true;
-  logoutBtn.hidden = true;
+  setMenuAdmin(false);
+  setMenu(false);
 });
 
 // --- Versione leggera per lo streaming ---
 // Il bucket stream è pubblico: ci va solo questa copia, mai il master in vendita.
 async function encodeStream(masterBlob, onProgress) {
-  const { Mp3Encoder } = await import('https://cdn.jsdelivr.net/npm/@breezystack/lamejs@1.2.7/+esm');
+  const { Mp3Encoder } = await import('./vendor/lamejs.js');
   const ctx = new OfflineAudioContext(2, 1, 44100);
   const pcm = await ctx.decodeAudioData(await masterBlob.arrayBuffer());
   const masterKbps = (masterBlob.size * 8) / pcm.duration / 1000;
@@ -534,8 +563,12 @@ async function publish(e) {
   toast(`"${title}" pubblicato nel catalogo!`);
 }
 
-// admin.html usa attributi onclick/onsubmit, che cercano le funzioni su window
-Object.assign(window, { closeWiz, pickCover, demoFill, publish });
+// Niente onclick nell'HTML: la Content-Security-Policy blocca il codice in linea.
+$('#wForm').addEventListener('submit', publish);
+$('#wClose').addEventListener('click', closeWiz);
+$('#wDemo').addEventListener('click', demoFill);
+$('#wCov').addEventListener('change', (e) => pickCover(e.target));
+$('#wiz').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeWiz(); });
 
 // --- Avvio ---
 checkSession();
