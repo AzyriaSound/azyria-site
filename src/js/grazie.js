@@ -1,5 +1,6 @@
 // grazie.js — conferma del pagamento, download e richiesta su misura
 import { supabase } from './api.js';
+import { rememberPurchase } from './owned.js';
 
 const params = new URLSearchParams(window.location.search);
 const sessionId = params.get('session_id');
@@ -47,6 +48,8 @@ if (!sessionId) {
       clearCart();
 
       if (data.downloads.length) {
+        // Così il catalogo, in questo browser, li mostra come già acquistati.
+        rememberPurchase(sessionId, data.downloads.filter((d) => d.songId));
         document.querySelector('#downloads').replaceChildren(...data.downloads.map(downloadRow));
         downloadSection.classList.remove('hidden');
       }
