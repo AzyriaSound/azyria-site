@@ -6,6 +6,10 @@
   // Il codice in worker/ risponde solo dove non esiste un file: i link dei brani condivisi.
   "main": "worker/index.js",
   "assets": { "directory": "./dist", "binding": "ASSETS" },
+  // Traduzione dei testi: il modello di Cloudflare e lo spazio dove restano salvate le traduzioni.
+  // Lo spazio viene creato da Cloudflare alla prima pubblicazione.
+  "ai": { "binding": "AI" },
+  "kv_namespaces": [{ "binding": "TRANSLATIONS" }],
   // Necessario per le anteprime degli altri rami.
   "previews": {}
 }

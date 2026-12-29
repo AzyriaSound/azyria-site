@@ -1,0 +1,126 @@
+// lyrics-view.js — testo di un brano con menu delle lingue; con i tempi segue la musica
+import { languageName, languageOptions, songLines } from './lyrics.js';
+import { el, readStore, writeStore } from './ui.js';
+
+const STORE = 'azyria_lyrics_language';
+const translations = new Map(); // "id/lingua" → righe, valide finché la pagina è aperta
+
+async function fetchTranslation(song, language) {
+  const key = `${song.id}/${language}`;
+  if (!translations.has(key)) {
+    const res = await fetch(`/traduzione/${encodeURIComponent(song.slug || song.id)}/${language}`);
+    if (!res.ok) throw new Error(`Traduzione non disponibile (${res.status})`);
+    translations.set(key, (await res.json()).lines);
+  }
+  return translations.get(key);
+}
+
+// onSeek rende le righe sincronizzate cliccabili. Restituisce { show, tick }.
+export function createLyricsView(root, { onSeek } = {}) {
+  let song = null;
+  let lines = [];
+  let nodes = [];
+  let active = -1;
+  let touchedAt = 0;
+
+  const label = el('label', 'flex items-center justify-between gap-3 mt-4 text-sm text-zinc-400', 'Lingua del testo');
+  const select = el('select', 'bg-[var(--card2)] text-white rounded-lg p-2 min-w-0');
+  label.append(select);
+  const note = el('p', 'text-xs text-zinc-400 mt-2');
+  note.setAttribute('role', 'status');
+  const box = el('div', 'lyrics mt-2');
+  root.append(label, note, box);
+  root.hidden = true;
+
+  // Chi scorre il testo a mano non viene riportato subito alla riga cantata.
+  for (const event of ['wheel', 'touchmove']) box.addEventListener(event, () => { touchedAt = Date.now(); }, { passive: true });
+
+  select.addEventListener('change', () => {
+    writeStore(STORE, select.value);
+    paint();
+  });
+
+  function paintLines(texts) {
+    const synced = !!onSeek && lines[0]?.time != null;
+    box.toggleAttribute('data-synced', synced);
+    nodes = texts.map((text, i) => {
+      const node = el(synced && text ? 'button' : 'p', 'lyrics-line', text);
+      if (synced && text) {
+        node.type = 'button';
+        node.addEventListener('click', () => { touchedAt = 0; onSeek(lines[i].time); });
+      }
+      return node;
+    });
+    box.replaceChildren(...nodes);
+    const now = active;
+    active = -1;
+    mark(now);
+  }
+
+  async function paint() {
+    const [shownSong, language] = [song, select.value];
+    const original = lines.map((line) => line.text);
+    note.textContent = '';
+    if (!language) { paintLines(original); return; }
+    box.lang = language;
+    if (!translations.has(`${song.id}/${language}`)) {
+      note.textContent = `Traduzione in corso: ${languageName(language)}...`;
+      paintLines(original);
+    }
+    let texts;
+    try {
+      texts = await fetchTranslation(song, language);
+    } catch (err) {
+      console.warn(err);
+    }
+    // Nel frattempo possono essere cambiati il brano o la lingua.
+    if (song !== shownSong || select.value !== language) return;
+    if (texts?.length === lines.length) {
+      note.textContent = 'Traduzione automatica';
+      paintLines(texts);
+    } else {
+      note.textContent = 'Traduzione non disponibile ora: ecco il testo originale.';
+    }
+  }
+
+  function mark(i) {
+    if (i === active) return;
+    nodes[active]?.removeAttribute('aria-current');
+    active = i;
+    const node = nodes[i];
+    if (!node) return;
+    node.setAttribute('aria-current', 'true');
+    if (Date.now() - touchedAt < 4000) return;
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.scrollTo({ top: node.offsetTop - (box.clientHeight - node.offsetHeight) / 2, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
+  return {
+    // Mostra il testo del brano. Restituisce false se il brano non ne ha uno.
+    show(next) {
+      if (next === song) return lines.length > 0;
+      song = next;
+      lines = songLines(song);
+      active = -1;
+      root.hidden = !lines.length;
+      box.scrollTop = 0;
+      if (!lines.length) return false;
+
+      const own = song.language ? ` (${languageName(song.language)})` : '';
+      select.replaceChildren(
+        new Option(`Originale${own}`, ''),
+        ...languageOptions().filter(({ code }) => code !== song.language).map(({ code, name }) => new Option(name, code)),
+      );
+      select.value = readStore(STORE, '') || '';
+      if (select.selectedIndex < 0) select.value = '';
+      paint();
+      return true;
+    },
+    tick(time) {
+      if (!onSeek || lines[0]?.time == null) return;
+      let i = -1;
+      while (i + 1 < lines.length && lines[i + 1].time <= time + 0.15) i++;
+      mark(i);
+    },
+  };
+}

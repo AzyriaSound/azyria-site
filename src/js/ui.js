@@ -54,7 +54,7 @@ export function songRow(song, { onPlay, playing = false, buttons = [] }) {
   const text = el('span', 'min-w-0');
   text.append(
     el('span', `block font-bold truncate ${playing ? 'text-[var(--accent)]' : ''}`, song.title),
-    el('span', 'block text-xs text-zinc-400', song.duration_s ? fmt(song.duration_s) : 'Azyria'),
+    el('span', 'block text-xs text-zinc-400', song.duration_s ? fmt(song.duration_s) : song.artist),
   );
   main.append(img, text);
   li.append(main, ...buttons);

@@ -203,7 +203,7 @@ export function setupLibrary(published, openSong) {
     next: (song) => playNext(song.id),
     queue: (song) => enqueue(song.id),
     add: openAddTo,
-    share: (song) => share(`${song.title} · Azyria`, songLink(song)),
+    share: (song) => share(`${song.title} · ${song.artist}`, songLink(song)),
     open: (song) => { $('#now').close(); $('#playlist').close(); openSong(song.id); },
   };
   $('#songMenu').addEventListener('click', (e) => {

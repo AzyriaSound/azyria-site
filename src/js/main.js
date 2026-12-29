@@ -1,9 +1,10 @@
 // main.js — catalogo, scheda del brano e avvio della pagina
 import { fetchPublishedSongs, fetchPublicStats } from './api.js';
-import { TAGS } from './config.js';
 import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './cart.js';
+import { createLyricsView } from './lyrics-view.js';
 import { markPlaying, playList, setupPlayer } from './player.js';
 import { paintLikes, setupLibrary } from './library.js';
+import { allTags, cleanTags, escapeHtml as esc } from './text.js';
 import { $, coverUrl, ICON, share, songLink } from './ui.js';
 
 // --- Stato ---
@@ -12,7 +13,7 @@ let visibleSongs = [];
 let activeTags = new Set();
 let filterMode = 'any';
 let openedSong = null; // brano mostrato nella scheda
-let lang = 'it';
+let lyrics = null; // testo nella scheda del brano
 
 // --- Init ---
 async function init() {
@@ -29,6 +30,8 @@ async function init() {
 
 async function loadCatalog() {
   allSongs = await fetchPublishedSongs();
+  const known = allTags(allSongs);
+  for (const song of allSongs) song.tags = cleanTags(song.tags ?? [], known);
   applyFilter();
 }
 
@@ -51,14 +54,14 @@ function renderFilters() {
   const container = $('#filters');
   if (!container) return;
 
-  container.innerHTML = `<button class="chip" aria-pressed="${!activeTags.size}" data-tag="all">Tutti</button>` +
-    TAGS.map(t => `<button class="chip" aria-pressed="${activeTags.has(t)}" data-tag="${t}">${t}</button>`).join('');
+  container.innerHTML = `<button class="chip" aria-pressed="${!activeTags.size}" data-all>Tutti</button>` +
+    allTags(allSongs).map(t => `<button class="chip" aria-pressed="${activeTags.has(t)}" data-tag="${esc(t)}">${esc(t)}</button>`).join('');
 
   container.querySelectorAll('.chip').forEach(btn => {
     btn.addEventListener('click', () => {
       const t = btn.dataset.tag;
 
-      if (t === 'all') activeTags.clear();
+      if (t === undefined) activeTags.clear();
       else if (activeTags.has(t)) activeTags.delete(t);
       else activeTags.add(t);
 
@@ -79,18 +82,18 @@ function renderCatalog() {
 
   container.innerHTML = visibleSongs.map(s => `
     <article id="c${s.id}" class="rounded-2xl bg-[var(--card)] overflow-hidden">
-      <button class="play-cover relative block w-full active:scale-95 transition" data-id="${s.id}" aria-label="Riproduci ${s.title}">
-        <img src="${coverUrl(s)}" alt="Copertina di ${s.title}" class="w-full aspect-square object-cover">
+      <button class="play-cover relative block w-full active:scale-95 transition" data-id="${s.id}" aria-label="Riproduci ${esc(s.title)}">
+        <img src="${esc(coverUrl(s))}" alt="Copertina di ${esc(s.title)}" class="w-full aspect-square object-cover">
         <span class="absolute right-3 bottom-3 w-12 h-12 rounded-full bg-[var(--accent)] text-black flex items-center justify-center shadow-lg">${ICON.play}</span>
       </button>
       <div class="p-4">
-        <div class="flex flex-wrap gap-1">${(s.tags || []).map(t => `<span class="tag">${t}</span>`).join('')}</div>
+        <div class="flex flex-wrap gap-1">${(s.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
         <div class="flex items-start gap-1 mt-2">
-          <h3 class="text-lg font-bold flex-1 min-w-0">${s.title}</h3>
+          <h3 class="text-lg font-bold flex-1 min-w-0">${esc(s.title)}</h3>
           <button type="button" data-like="${s.id}" class="shrink-0 p-1 text-[var(--accent)] active:scale-90 transition"></button>
-          <button type="button" data-menu="${s.id}" aria-label="Altre azioni per ${s.title}" class="shrink-0 p-1 text-zinc-300 active:scale-90 transition">${ICON.more}</button>
+          <button type="button" data-menu="${s.id}" aria-label="Altre azioni per ${esc(s.title)}" class="shrink-0 p-1 text-zinc-300 active:scale-90 transition">${ICON.more}</button>
         </div>
-        <p class="text-sm text-zinc-400 mt-1 line-clamp-3">${s.story || ''}</p>
+        <p class="text-sm text-zinc-400 mt-1 line-clamp-3">${esc(s.story)}</p>
         <div class="flex items-center justify-between gap-3 mt-3">
           <button class="open-modal text-sm font-bold text-violet-300 underline underline-offset-2 active:scale-95 transition" data-id="${s.id}">Scheda Brano →</button>
           ${s.master_path ? cartButton('download', s.id, 'chip active:scale-95') : ''}
@@ -107,7 +110,7 @@ function renderCatalog() {
 
   if (dlSelect) {
     dlSelect.innerHTML = visibleSongs.map(s =>
-      `<option value="${s.id}">${s.title}</option>`
+      `<option value="${s.id}">${esc(s.title)}</option>`
     ).join('');
   }
 
@@ -146,10 +149,9 @@ function setupModal() {
     if (openedSong) playFrom(openedSong.id);
   });
 
-  $('#mShare').addEventListener('click', () => share(`${openedSong.title} · Azyria`, songLink(openedSong)));
+  $('#mShare').addEventListener('click', () => share(`${openedSong.title} · ${openedSong.artist}`, songLink(openedSong)));
 
-  $('#lgIt').addEventListener('click', () => setLang('it'));
-  $('#lgEn').addEventListener('click', () => setLang('en'));
+  lyrics = createLyricsView($('#mLyrics'));
 
   $('#modal').addEventListener('click', (e) => {
     if (e.target === $('#modal')) closeModal();
@@ -169,10 +171,11 @@ function openModal(id) {
 
   $('#mCover').src = coverUrl(song);
   $('#mTitle').textContent = song.title;
-  $('#mTags').innerHTML = (song.tags || []).map(t => `<span class="tag">${t}</span>`).join('');
+  $('#mTags').innerHTML = (song.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
   $('#mStory').textContent = song.story || '—';
 
-  setLang(lang);
+  $('#mArtist').textContent = `di ${song.artist}`;
+  $('#mLyricsBox').hidden = !lyrics.show(song);
   renderModalDownload(song);
 
   $('#mLike').dataset.like = song.id;
@@ -195,18 +198,6 @@ function openSharedSong() {
 function closeModal() {
   $('#modal').classList.add('hidden');
   document.body.style.overflow = '';
-}
-
-function setLang(l) {
-  lang = l;
-
-  const song = openedSong;
-
-  if (!song) return;
-
-  $('#mLyrics').textContent = (l === 'it' ? song.lyrics_it : song.lyrics_en) || '—';
-  $('#lgIt').setAttribute('aria-pressed', l === 'it');
-  $('#lgEn').setAttribute('aria-pressed', l === 'en');
 }
 
 function renderModalDownload(song) {

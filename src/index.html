@@ -141,7 +141,7 @@
   <div role="dialog" aria-modal="true" aria-labelledby="mTitle" class="up bg-[var(--card)] w-full sm:max-w-xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
     <div class="flex justify-between items-start"><div id="mTags" class="flex flex-wrap gap-1"></div><button id="mClose" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button></div>
     <img id="mCover" alt="" class="w-full max-w-[280px] aspect-square object-cover rounded-2xl mx-auto mt-3 shadow-xl">
-    <h3 id="mTitle" class="text-2xl font-extrabold text-center mt-4"></h3><p class="text-center text-sm text-zinc-400">di Azyria</p>
+    <h3 id="mTitle" class="text-2xl font-extrabold text-center mt-4"></h3><p id="mArtist" class="text-center text-sm text-zinc-400"></p>
     <div class="flex justify-center mt-3"><button id="mPlay" class="bg-[var(--accent)] text-black font-bold rounded-full px-6 py-2 active:scale-95 transition">Ascolta</button></div>
     <div class="flex justify-center items-center gap-2 mt-3">
       <button id="mLike" type="button" data-like="" class="p-2 text-[var(--accent)] active:scale-90 transition"></button>
@@ -150,12 +150,7 @@
     <div class="mt-5 rounded-2xl p-4 border border-violet-500/40 bg-violet-500/10">
       <h4 class="font-bold text-violet-300">Storytelling &amp; Ispirazione</h4><p id="mStory" class="text-sm text-zinc-200 mt-2 leading-relaxed whitespace-pre-wrap"></p>
     </div>
-    <div class="flex items-center justify-between mt-5">
-      <h4 class="font-bold">Testo</h4>
-      <div class="flex rounded-full bg-[var(--card2)] p-1" role="group" aria-label="Lingua del testo">
-        <button id="lgIt" class="chip" style="padding:.3rem .9rem">Italiano</button><button id="lgEn" class="chip" style="padding:.3rem .9rem">English</button></div>
-    </div>
-    <pre id="mLyrics" class="mt-3 whitespace-pre-wrap text-zinc-200 leading-relaxed" style="font-family:inherit"></pre>
+    <section id="mLyricsBox" class="mt-5"><h4 class="font-bold">Testo</h4><div id="mLyrics"></div></section>
     <div id="mDl" class="mt-4"></div>
   </div>
 </div>
@@ -180,6 +175,7 @@
       <button id="nNext" type="button" aria-label="Brano successivo" class="p-2 active:scale-90 transition"></button>
       <button id="nRepeat" type="button" class="toggle p-2 active:scale-90 transition"></button>
     </div>
+    <section id="nLyrics" aria-label="Testo del brano"></section>
     <div class="flex items-center gap-4 mt-4 text-sm text-zinc-400">
       <label id="nVolumeBox" class="flex items-center gap-2 flex-1 min-w-0">Volume <input id="nVolume" type="range" min="0" max="100"></label>
       <label class="flex items-center gap-2 shrink-0">Velocità
