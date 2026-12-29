@@ -99,9 +99,8 @@ const MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
 
 // Chiede una riga tradotta per ogni riga numerata, così i tempi dell'originale restano validi.
-async function translate(texts, from, to, env, timings) {
+async function translate(texts, from, to, env) {
   const numbered = texts.map((text, i) => `${i + 1}|${text}`).join('\n');
-  const started = Date.now();
   const result = await env.AI.run(MODEL, {
     messages: [
       {
@@ -117,9 +116,6 @@ async function translate(texts, from, to, env, timings) {
     max_completion_tokens: 4000,
     chat_template_kwargs: { enable_thinking: false },
   });
-  // Consumo e durata, per tenere d'occhio la quota gratuita di Cloudflare.
-  const { prompt_tokens: input, completion_tokens: output } = result.usage ?? {};
-  timings.push(`ai;dur=${Date.now() - started};desc="${input} in, ${output} out"`);
   const answer = result.choices?.[0]?.message?.content ?? result.response ?? '';
 
   const lines = new Array(texts.length).fill('');
@@ -133,11 +129,11 @@ async function translate(texts, from, to, env, timings) {
 
 // I ritornelli si traducono una volta sola e i testi lunghi a blocchi in parallelo: si aspetta meno.
 const BLOCK = 24;
-async function translateAll(texts, from, to, env, timings) {
+async function translateAll(texts, from, to, env) {
   const unique = [...new Set(texts)];
   const blocks = [];
   for (let i = 0; i < unique.length; i += BLOCK) blocks.push(unique.slice(i, i + BLOCK));
-  const done = (await Promise.all(blocks.map((block) => translate(block, from, to, env, timings)))).flat();
+  const done = (await Promise.all(blocks.map((block) => translate(block, from, to, env)))).flat();
   const byText = new Map(unique.map((text, i) => [text, done[i]]));
   return texts.map((text) => byText.get(text));
 }
@@ -155,10 +151,9 @@ async function translation(key, to, env, ctx) {
     .slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
   const saved = `${song.id}/${to}/${hash}`;
 
-  const timings = [];
   let translated = await env.TRANSLATIONS.get(saved, 'json');
   if (!translated) {
-    const work = translateAll(texts, song.language, to, env, timings).then(async (result) => {
+    const work = translateAll(texts, song.language, to, env).then(async (result) => {
       await env.TRANSLATIONS.put(saved, JSON.stringify(result));
       return result;
     });
@@ -166,10 +161,7 @@ async function translation(key, to, env, ctx) {
     translated = await work;
   }
   let i = 0;
-  return json({ lines: lines.map((line) => line && translated[i++]) }, 200, {
-    'Cache-Control': 'public, max-age=300',
-    ...(timings.length && { 'Server-Timing': timings.join(', ') }),
-  });
+  return json({ lines: lines.map((line) => line && translated[i++]) }, 200, { 'Cache-Control': 'public, max-age=300' });
 }
 
 export default {
