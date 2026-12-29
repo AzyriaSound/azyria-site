@@ -3,7 +3,9 @@
   "name": "azyria-site",
   "compatibility_date": "2026-12-01",
   "build": { "command": "npm run build" },
-  "assets": { "directory": "./dist" },
+  // Il codice in worker/ risponde solo dove non esiste un file: i link dei brani condivisi.
+  "main": "worker/index.js",
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
   // Necessario per le anteprime degli altri rami.
   "previews": {}
 }

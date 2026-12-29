@@ -123,4 +123,4 @@ export async function share(title, url) {
   }
 }
 
-export const songLink = (song) => `${location.origin}/?brano=${encodeURIComponent(song.slug || song.id)}`;
+export const songLink = (song) => `${location.origin}/brano/${encodeURIComponent(song.slug || song.id)}`;

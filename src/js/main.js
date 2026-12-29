@@ -185,11 +185,12 @@ function openModal(id) {
   document.body.style.overflow = 'hidden';
 }
 
-// Link condiviso: /?brano=nome-del-brano apre la scheda.
+// Link condiviso: /brano/nome-del-brano apre la scheda (i primi link erano /?brano=...).
 function openSharedSong() {
-  const key = new URLSearchParams(location.search).get('brano');
+  const [, section, slug] = location.pathname.split('/');
+  const key = section === 'brano' ? decodeURIComponent(slug) : new URLSearchParams(location.search).get('brano');
   if (!key) return;
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', '/');
   const song = allSongs.find(s => s.slug === key || s.id === key);
   if (song) openModal(song.id);
 }
