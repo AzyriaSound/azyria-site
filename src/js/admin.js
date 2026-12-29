@@ -1,5 +1,5 @@
 // admin.js — logica del backoffice con grafica del prototipo
-import { fetchPhonePrefixes, publicUrl, supabase } from './api.js';
+import { fetchEventTypes, publicUrl, supabase } from './api.js';
 import { TAGS } from './config.js';
 import { hasTimes, languageOptions } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
@@ -17,7 +17,7 @@ const menuBtn = $('#menu-btn');
 const menuPanel = $('#menu-panel');
 
 // --- Stato ---
-let songs = []; // tutti i brani, in limbo e pubblicati
+let songs = []; // tutti i brani in limbo e pubblicati, senza quelli eliminati
 let wizItem = null; // brano aperto nella scheda di modifica
 let wizCover = null; // nuova copertina scelta, già alleggerita
 
@@ -81,7 +81,7 @@ function showAdmin() {
   adminSection.hidden = false;
   setMenuAdmin(true);
   loadSongs();
-  loadPrefixes();
+  loadTypes();
   loadInbox();
 }
 
@@ -329,7 +329,7 @@ $('#drive-btn')?.addEventListener('click', () => {
 
 // --- Elenchi dei brani ---
 async function loadSongs() {
-  const { data, error } = await supabase.from('songs').select('*')
+  const { data, error } = await supabase.from('songs').select('*').neq('status', 'removed')
     .order('published_at', { ascending: false }).order('created_at', { ascending: false });
   if (error) {
     for (const id of ['#limbo', '#published']) $(id).replaceChildren(inboxRow('Errore: ' + error.message));
@@ -360,8 +360,8 @@ function missing(song) {
 function songItem(song, action) {
   const gaps = missing(song);
   return `
-    <li class="flex items-center gap-3 p-3 rounded-xl bg-[var(--card)]">
-      <div class="min-w-0 flex-1">
+    <li class="flex flex-wrap items-center justify-end gap-3 p-3 rounded-xl bg-[var(--card)]">
+      <div class="min-w-0 basis-full sm:basis-0 grow">
         <p class="font-bold truncate">${esc(song.title)}</p>
         <p class="text-xs text-zinc-400">${esc(gaps.length ? 'Manca: ' + gaps.join(', ') : 'Dati completi')}</p>
       </div>
@@ -369,6 +369,7 @@ function songItem(song, action) {
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
       </button>
       <button type="button" class="wiz-btn shrink-0 bg-[var(--violet)] font-bold rounded-full px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}">${action}</button>
+      <button type="button" class="del-btn shrink-0 rounded-full border border-red-500/50 text-red-300 font-bold px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}" aria-label="Elimina ${esc(song.title)}">Elimina</button>
     </li>`;
 }
 
@@ -399,6 +400,7 @@ for (const id of ['#limbo', '#published']) {
     const button = e.target.closest('button');
     if (button?.matches('.wiz-btn')) openWiz(button.dataset.id);
     if (button?.matches('.preview-btn')) togglePreview(button.dataset.id);
+    if (button?.matches('.del-btn')) askDelete(button.dataset.id);
   });
 }
 
@@ -488,19 +490,16 @@ async function loadInbox() {
     inboxRow(c.email, [c.name, c.consent_at && `consenso ${when(c.consent_at)}`].filter(Boolean).join(' · ')));
 }
 
-// --- Prefissi telefonici del modulo eventi ---
-const prefixList = $('#prefixList');
+// --- Tipi di evento del modulo per prenotare ---
+const typeList = $('#typeList');
 
-function prefixRow({ country = '', prefix = '+' } = {}) {
+function typeRow(name = '') {
   const li = document.createElement('li');
   li.className = 'flex items-center gap-2';
-  const field = (value, label, className, attributes) => {
-    const input = document.createElement('input');
-    Object.assign(input, { value, required: true, className: `fld ${className}`, ...attributes });
-    input.style.marginTop = 0;
-    input.setAttribute('aria-label', label);
-    return input;
-  };
+  const input = document.createElement('input');
+  Object.assign(input, { value: name, required: true, maxLength: 50, className: 'fld min-w-0 flex-1' });
+  input.style.marginTop = 0;
+  input.setAttribute('aria-label', 'Tipo di evento');
   const button = (text, label, onClick) => {
     const b = document.createElement('button');
     Object.assign(b, { type: 'button', textContent: text, className: 'chip shrink-0' });
@@ -509,44 +508,91 @@ function prefixRow({ country = '', prefix = '+' } = {}) {
     return b;
   };
   li.append(
-    field(country, 'Paese', 'min-w-0 flex-1', { maxLength: 60 }),
-    field(prefix, 'Prefisso', 'shrink-0 !w-20', { maxLength: 5, pattern: '\\+[1-9][0-9]{0,3}', title: 'Ad esempio +39' }),
+    input,
     button('↑', 'Sposta su', () => li.previousElementSibling?.before(li)),
-    button('×', 'Elimina', () => li.remove()),
+    button('×', 'Togli dal menu', () => li.remove()),
   );
   return li;
 }
 
-async function loadPrefixes() {
+async function loadTypes() {
   try {
-    prefixList.replaceChildren(...(await fetchPhonePrefixes()).map(prefixRow));
+    typeList.replaceChildren(...(await fetchEventTypes()).map(typeRow));
   } catch (err) {
-    $('#prefixStatus').textContent = 'Errore: ' + err.message;
+    $('#typeStatus').textContent = 'Errore: ' + err.message;
   }
 }
 
-$('#prefixAdd').addEventListener('click', () => {
-  const row = prefixRow();
-  prefixList.append(row);
+$('#typeAdd').addEventListener('click', () => {
+  const row = typeRow();
+  typeList.append(row);
   row.querySelector('input').focus();
 });
 
-$('#prefixes').addEventListener('submit', async (e) => {
+$('#types').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const items = [...prefixList.children].map((li) => {
-    const [country, prefix] = [...li.querySelectorAll('input')].map((input) => input.value.trim());
-    return { country, prefix };
-  });
-  if (!items.length) {
-    $('#prefixStatus').textContent = 'Serve almeno una voce.';
+  const names = [...typeList.querySelectorAll('input')].map((input) => input.value.trim());
+  if (!names.length || names.includes('')) {
+    $('#typeStatus').textContent = names.length ? 'C’è una voce vuota.' : 'Serve almeno una voce.';
     return;
   }
   e.submitter.disabled = true;
-  const { error } = await supabase.rpc('set_phone_prefixes', { items });
+  const { error } = await supabase.rpc('set_event_types', { names });
   e.submitter.disabled = false;
-  $('#prefixStatus').textContent = !error ? 'Prefissi salvati: il modulo è già aggiornato.'
-    : error.code === '23505' ? 'Lo stesso paese compare due volte.' : 'Errore: ' + error.message;
+  $('#typeStatus').textContent = !error ? 'Voci salvate: il modulo è già aggiornato.'
+    : error.code === '23505' ? 'La stessa voce compare due volte.' : 'Errore: ' + error.message;
 });
+
+// --- Cancellazione di un brano ---
+const delDialog = $('#del');
+let delItem = null;
+
+async function askDelete(id) {
+  const song = songs.find((s) => s.id === id);
+  if (!song) return;
+  // Le vendite si controllano prima, per dire che cosa succederà davvero.
+  const { count, error } = await supabase.from('order_items')
+    .select('id', { count: 'exact', head: true }).eq('song_id', id);
+  if (error) {
+    toast('Errore: ' + error.message);
+    return;
+  }
+  delItem = song;
+  $('#dTitle').textContent = `Eliminare "${song.title}"?`;
+  $('#dText').textContent = count
+    ? 'Questo brano è già stato acquistato: sparirà dal sito e non sarà più in vendita, ma chi lo ha comprato potrà ancora scaricarlo. Non potrai rimetterlo online da qui.'
+    : song.status === 'limbo'
+      ? 'Il brano e i suoi file saranno cancellati per sempre.'
+      : 'Il brano sparirà dal sito. I suoi file, compresa la versione strumentale, e i suoi ascolti saranno cancellati per sempre.';
+  $('#dConfirm').textContent = count ? 'Togli dal sito' : 'Elimina per sempre';
+  $('#dStatus').textContent = '';
+  delDialog.showModal();
+}
+
+async function confirmDelete() {
+  const song = delItem;
+  const buttons = [$('#dConfirm'), $('#dCancel')];
+  buttons.forEach((b) => { b.disabled = true; });
+  $('#dStatus').textContent = '';
+  const { data, error } = await supabase.functions.invoke('delete-song', { body: { songId: song.id } });
+  buttons.forEach((b) => { b.disabled = false; });
+  if (error) {
+    const body = await error.context?.json?.().catch(() => null);
+    $('#dStatus').textContent = body?.error ?? error.message;
+    loadSongs();
+    return;
+  }
+  if (preview.dataset.id === song.id) preview.pause();
+  delDialog.close();
+  toast((data.kept ? `"${song.title}" tolto dal sito. Il file resta per chi lo ha comprato o lo sta pagando.` : `"${song.title}" eliminato.`)
+    + (data.clean ? '' : ' Un file però è rimasto nell’archivio.'));
+  loadSongs();
+}
+
+$('#dConfirm').addEventListener('click', confirmDelete);
+$('#dCancel').addEventListener('click', () => delDialog.close());
+// Esc non chiude mentre la cancellazione è in corso.
+delDialog.addEventListener('cancel', (e) => { if ($('#dConfirm').disabled) e.preventDefault(); });
 
 // --- Scheda di modifica: vale per i brani in limbo e per quelli pubblicati ---
 const EMPTY_COVER = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#22222c"/></svg>');

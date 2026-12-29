@@ -1,5 +1,5 @@
 // forms.js — newsletter e richieste per eventi
-import { fetchPhonePrefixes, supabase } from './api.js';
+import { fetchEventTypes, fetchPhonePrefixes, supabase } from './api.js';
 import { TURNSTILE_SITE_KEY } from './config.js';
 
 function show(status, message, isError = false) {
@@ -43,12 +43,17 @@ document.querySelectorAll('.contact-form').forEach((form) => {
   });
 });
 
-// Prefissi telefonici: l'elenco si modifica dal backoffice, la prima voce è quella proposta.
+// Prefissi telefonici: la prima voce è quella proposta.
 fetchPhonePrefixes().then((prefixes) => {
   if (!prefixes.length) return;
   document.querySelector('#evPre').replaceChildren(
     ...prefixes.map(({ country, prefix }) => new Option(`${country} ${prefix}`, prefix)));
 }).catch((err) => console.warn('Prefissi non disponibili:', err));
+
+// Tipi di evento: l'elenco si modifica dal backoffice.
+fetchEventTypes().then((types) => {
+  if (types.length) document.querySelector('#evT').replaceChildren(...types.map((name) => new Option(name)));
+}).catch((err) => console.warn('Tipi di evento non disponibili:', err));
 
 if (TURNSTILE_SITE_KEY) {
   const script = document.createElement('script');

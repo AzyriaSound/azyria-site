@@ -90,11 +90,11 @@
       <label class="lbl" for="evE">Email</label><input id="evE" name="email" type="email" required maxlength="254" class="fld" autocomplete="email">
       <label class="lbl" for="evP">Telefono</label>
       <div class="flex gap-2">
-        <!-- Le voci si modificano dal backoffice; questa resta se l'elenco non si carica. -->
-        <select id="evPre" name="phonePrefix" aria-label="Prefisso telefonico" class="fld w-2/5 shrink-0"><option value="+39">Italia +39</option></select>
-        <input id="evP" name="phone" type="tel" inputmode="tel" required minlength="4" maxlength="20" class="fld min-w-0" autocomplete="tel-national" placeholder="333 123 4567">
+        <select id="evPre" name="phonePrefix" aria-label="Prefisso telefonico" class="fld !w-2/5 shrink-0"><option value="+39">Italia +39</option></select>
+        <input id="evP" name="phone" type="tel" inputmode="tel" required minlength="4" maxlength="20" class="fld min-w-0 flex-1" autocomplete="tel-national" placeholder="333 123 4567">
       </div>
       <div class="grid sm:grid-cols-2 gap-x-3">
+        <!-- Le voci si modificano dal backoffice; queste restano se l'elenco non si carica. -->
         <div><label class="lbl" for="evT">Tipo di evento</label><select id="evT" name="type" class="fld"><option>Serata / Rave</option><option>Cerimonia / Ritiro</option><option>Festival</option><option>Evento privato</option></select></div>
         <div><label class="lbl" for="evD">Data indicativa (facoltativa)</label><input id="evD" name="date" type="date" class="fld"></div>
       </div>
