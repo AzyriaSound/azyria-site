@@ -63,8 +63,11 @@ export function songRow(song, { onPlay, playing = false, buttons = [] }) {
 
 // Chiusura con la ×, con un tocco fuori e con Esc (gestito dal browser).
 export function setupDialog(dialog) {
+  // Una selezione di testo che finisce fuori dalla finestra non deve chiuderla.
+  let pressed = null;
+  dialog.addEventListener('pointerdown', (e) => { pressed = e.target; });
   dialog.addEventListener('click', (e) => {
-    if (e.target === dialog || e.target.closest('[data-close]')) dialog.close();
+    if ((e.target === dialog && pressed === dialog) || e.target.closest('[data-close]')) dialog.close();
   });
   return dialog;
 }

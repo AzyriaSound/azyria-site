@@ -9,17 +9,28 @@ const seconds = (min, sec) => Number(min) * 60 + Number(sec.replace(':', '.'));
 export const hasTimes = (text) => /^\s*(?:\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]\s*)+/m.test(text ?? '');
 
 // Legge un file .lrc: una riga può avere più tempi, quando il ritornello si ripete.
+// Le righe vuote separano le strofe: restano con il tempo della riga che segue e gap = true.
 export function parseLrc(lrc) {
   const shift = Number(/\[offset:\s*([+-]?\d+)\s*\]/i.exec(lrc)?.[1] ?? 0) / 1000;
   const lines = [];
+  let gap = false;
   for (const row of lrc.split(/\r?\n/)) {
     const times = [...row.matchAll(TIME)];
-    if (!times.length) continue;
+    if (!times.length) {
+      gap ||= !row.trim() || SECTION.test(row.trim());
+      continue;
+    }
     const text = row.replace(TIME, '').replace(/<\d{1,3}:[\d.:]+>/g, '').replace(/\s+/g, ' ').trim();
-    if (SECTION.test(text)) continue;
-    for (const [, min, sec] of times) lines.push({ time: Math.max(0, seconds(min, sec) - shift), text });
+    if (SECTION.test(text)) { gap = true; continue; }
+    for (const [, min, sec] of times) {
+      const time = Math.max(0, seconds(min, sec) - shift);
+      if (gap) lines.push({ time, text: '', gap });
+      lines.push({ time, text });
+    }
+    gap = false;
   }
-  return lines.sort((a, b) => a.time - b.time);
+  // Una sola riga vuota tra le strofe, nessuna all'inizio.
+  return lines.sort((a, b) => a.time - b.time).filter((line, i, all) => !line.gap || all[i - 1]?.text);
 }
 
 // Righe da mostrare. time è null quando il testo non è sincronizzato.
