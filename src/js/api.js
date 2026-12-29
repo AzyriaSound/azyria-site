@@ -48,6 +48,12 @@ export async function fetchPhonePrefixes() {
   return data;
 }
 
+export async function fetchEventTypes() {
+  const { data, error } = await supabase.from('event_types').select('name').order('position');
+  if (error) throw error;
+  return data.map((type) => type.name);
+}
+
 export async function fetchPublicStats() {
   const { data, error } = await supabase.rpc('public_stats');
   if (error) throw error;

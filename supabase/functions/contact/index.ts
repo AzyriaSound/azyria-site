@@ -8,7 +8,6 @@ const corsHeaders = {
 // Testo mostrato accanto alla casella in index.html: è la prova del consenso.
 const CONSENT_TEXT =
   'Acconsento a ricevere via email la newsletter e le comunicazioni promozionali di Azyria. Posso disiscrivermi quando voglio.';
-const EVENT_TYPES = ['Serata / Rave', 'Cerimonia / Ritiro', 'Festival', 'Evento privato'];
 
 const MINUTE = 60_000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
@@ -100,7 +99,7 @@ async function subscribe(db: SupabaseClient, body: Record<string, unknown>) {
   if (error) throw error;
 }
 
-// Il prefisso deve essere tra quelli scelti nel backoffice.
+// Il prefisso deve essere tra quelli del menu.
 async function phoneOf(db: SupabaseClient, prefixValue: unknown, value: unknown): Promise<string> {
   const prefix = text(prefixValue, 'Prefisso', 5);
   const number = text(value, 'Telefono', 20).replace(/[\s().\/-]/g, '');
@@ -124,7 +123,10 @@ async function requestEvent(db: SupabaseClient, body: Record<string, unknown>) {
   const organization = text(body.organization, 'Organizzazione', 100, false);
   const phone = await phoneOf(db, body.phonePrefix, body.phone);
   const type = text(body.type, 'Tipo di evento', 50);
-  if (!EVENT_TYPES.includes(type)) throw new UserError('Tipo di evento non valido');
+  const { count: known, error: typeErr } = await db.from('event_types')
+    .select('position', { count: 'exact', head: true }).eq('name', type);
+  if (typeErr) throw typeErr;
+  if (!known) throw new UserError('Questo tipo di evento non è più disponibile: ricarica la pagina e scegline un altro');
   const date = text(body.date, 'Data', 10, false);
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new UserError('Data non valida');
   const message = text(body.message, 'Messaggio', 2000);

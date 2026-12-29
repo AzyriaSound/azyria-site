@@ -76,3 +76,9 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/contact/deno.json"
 entrypoint = "./functions/contact/index.ts"
+
+[functions.delete-song]
+enabled = true
+verify_jwt = false
+import_map = "./functions/delete-song/deno.json"
+entrypoint = "./functions/delete-song/index.ts"
