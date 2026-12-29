@@ -1,7 +1,6 @@
 // main.js — catalogo, scheda del brano e avvio della pagina
 import { fetchPublishedSongs, fetchPublicStats } from './api.js';
 import { TAGS } from './config.js';
-import { initPlayStatsConsent } from './consent.js';
 import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './cart.js';
 import { markPlaying, playList, setupPlayer } from './player.js';
 import { paintLikes, setupLibrary } from './library.js';
@@ -17,8 +16,6 @@ let lang = 'it';
 
 // --- Init ---
 async function init() {
-  initPlayStatsConsent();
-
   await loadCatalog();
   setupPlayer(allSongs, () => visibleSongs.map((s) => s.id));
   setupModal();
