@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('status, order_items(kind, songs(title, master_path, instrumental_path))')
+      .select('status, order_items(kind, songs(title, artist, master_path, instrumental_path))')
       .eq('stripe_session_id', sessionId)
       .maybeSingle();
 
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
       // Firma URL (24 ore)
       const { data: signed, error } = await supabase.storage
         .from('masters')
-        .createSignedUrl(path, 86400, { download: `Azyria - ${title}.mp3` });
+        .createSignedUrl(path, 86400, { download: `${i.songs?.artist ?? 'Azyria'} - ${title}.mp3` });
       if (error) console.error('Firma del file non riuscita:', error);
       return { title, url: signed?.signedUrl ?? null };
     }));

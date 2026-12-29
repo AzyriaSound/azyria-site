@@ -1,5 +1,6 @@
 // player.js — riproduzione, coda, casuale, ripetizione e schermata "In riproduzione"
 import { publicUrl, supabase } from './api.js';
+import { createLyricsView } from './lyrics-view.js';
 import { $, coverUrl, fmt, ICON, iconButton, readStore, setupDialog, show, songRow, toast, writeStore } from './ui.js';
 
 const STORE = 'azyria_player';
@@ -12,6 +13,7 @@ let base = []; // stesso contenuto nell'ordine originale, per quando si spegne i
 let qi = -1;
 let shuffle = false;
 let repeat = 'off'; // off | all | one
+let lyrics = null; // testo che scorre con la musica
 let resumeAt = 0; // punto da cui riprendere un brano ripristinato
 
 const find = (id) => songs.find((s) => s.id === id);
@@ -233,6 +235,7 @@ function paintPlaying() {
 function paintTime() {
   const { currentTime, duration } = audio;
   const now = audio.readyState ? currentTime : resumeAt;
+  lyrics.tick(now);
   for (const id of ['#tNow', '#nNow']) $(id).textContent = now ? fmt(now) : '0:00';
   for (const id of ['#tDur', '#nDur']) $(id).textContent = duration ? fmt(duration) : fmt(currentSong()?.duration_s);
   for (const id of ['#seek', '#nSeek']) {
@@ -246,7 +249,8 @@ function paintSong() {
   $('#nBody').hidden = !song;
   if (!song) return;
   $('#pTitle').textContent = $('#nTitle').textContent = song.title;
-  $('#pSub').textContent = $('#nTags').textContent = (song.tags || []).join(' · ') || 'Azyria';
+  $('#pSub').textContent = $('#nTags').textContent = [song.artist, ...(song.tags || [])].join(' · ');
+  lyrics.show(song);
   $('#pCover').src = $('#nCover').src = coverUrl(song);
   document.querySelectorAll('#catalog article').forEach((card) =>
     card.classList.toggle('playing', card.id === 'c' + song.id)
@@ -255,7 +259,7 @@ function paintSong() {
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: song.title,
-      artist: 'Azyria',
+      artist: song.artist,
       album: 'Note Sintetiche',
       artwork: song.cover_path ? [{ src: coverUrl(song) }] : [],
     });
@@ -307,6 +311,9 @@ export function setupPlayer(published, visibleIds) {
   audio = new Audio();
   audio.preload = 'metadata';
   setupDialog($('#now'));
+  lyrics = createLyricsView($('#nLyrics'), {
+    onSeek: (time) => { seekTo(time); if (audio.paused) start(); },
+  });
 
   audio.addEventListener('play', paintPlaying);
   audio.addEventListener('pause', () => { paintPlaying(); remember(); });

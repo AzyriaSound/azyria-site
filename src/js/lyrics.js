@@ -1,0 +1,76 @@
+// lyrics.js — testi, tempi e lingue. Usato dalle pagine e dal codice in worker/:
+// le righe devono risultare identiche nei due posti, perché la traduzione le segue una per una.
+
+const TIME = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g;
+const SECTION = /^\[[^\]]*\]$/; // [Verse 1], [Chorus]...
+
+const seconds = (min, sec) => Number(min) * 60 + Number(sec.replace(':', '.'));
+
+export const hasTimes = (text) => /^\s*(?:\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]\s*)+/m.test(text ?? '');
+
+// Legge un file .lrc: una riga può avere più tempi, quando il ritornello si ripete.
+export function parseLrc(lrc) {
+  const shift = Number(/\[offset:\s*([+-]?\d+)\s*\]/i.exec(lrc)?.[1] ?? 0) / 1000;
+  const lines = [];
+  for (const row of lrc.split(/\r?\n/)) {
+    const times = [...row.matchAll(TIME)];
+    if (!times.length) continue;
+    const text = row.replace(TIME, '').replace(/<\d{1,3}:[\d.:]+>/g, '').replace(/\s+/g, ' ').trim();
+    if (SECTION.test(text)) continue;
+    for (const [, min, sec] of times) lines.push({ time: Math.max(0, seconds(min, sec) - shift), text });
+  }
+  return lines.sort((a, b) => a.time - b.time);
+}
+
+// Righe da mostrare. time è null quando il testo non è sincronizzato.
+export function songLines(song) {
+  if (hasTimes(song.synced_lyrics)) return parseLrc(song.synced_lyrics);
+  const lines = [];
+  for (const row of (song.lyrics ?? '').split(/\r?\n/)) {
+    const text = row.trim();
+    if (SECTION.test(text)) continue;
+    if (!text && !lines.at(-1)?.text) continue; // una sola riga vuota tra le strofe
+    lines.push({ time: null, text });
+  }
+  if (lines.length && !lines.at(-1).text) lines.pop();
+  return lines;
+}
+
+// Da [secondi, testo] al formato .lrc
+export function toLrc(lines) {
+  return lines.map(({ time, text }) => {
+    const cents = Math.round(time * 100);
+    const two = (n) => String(n).padStart(2, '0');
+    return `[${two(Math.floor(cents / 6000))}:${two(Math.floor(cents / 100) % 60)}.${two(cents % 100)}]${text}`;
+  }).join('\n');
+}
+
+// Codici delle lingue proposte nei menu; i nomi li fornisce il browser.
+export const LANGUAGES = [
+  'it', 'en', 'es', 'fr', 'de', 'pt', 'nap', 'scn', 'sc', 'la', 'af', 'am', 'ar', 'az', 'be', 'bg', 'bn', 'bs', 'ca',
+  'cs', 'cy', 'da', 'el', 'eo', 'et', 'eu', 'fa', 'fi', 'fil', 'ga', 'gl', 'gu', 'he', 'hi', 'hr', 'hu', 'hy', 'id',
+  'is', 'ja', 'ka', 'kk', 'km', 'kn', 'ko', 'lt', 'lv', 'mk', 'ml', 'mn', 'mr', 'ms', 'mt', 'my', 'ne', 'nl', 'no',
+  'pa', 'pl', 'qu', 'ro', 'ru', 'si', 'sk', 'sl', 'sq', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'uz',
+  'vi', 'yo', 'zh', 'zh-TW', 'zu',
+];
+
+// Alcuni browser non conoscono i nomi di queste lingue.
+const LOCAL_NAMES = {
+  it: { nap: 'Napoletano', scn: 'Siciliano', sc: 'Sardo' },
+  en: { nap: 'Neapolitan', scn: 'Sicilian', sc: 'Sardinian' },
+};
+
+export function languageName(code, inLanguage = 'it') {
+  const local = LOCAL_NAMES[inLanguage]?.[code];
+  if (local) return local;
+  try {
+    const name = new Intl.DisplayNames([inLanguage], { type: 'language' }).of(code);
+    return name.charAt(0).toLocaleUpperCase() + name.slice(1);
+  } catch {
+    return code;
+  }
+}
+
+export const languageOptions = () => LANGUAGES
+  .map((code) => ({ code, name: languageName(code) }))
+  .sort((a, b) => a.name.localeCompare(b.name, 'it'));

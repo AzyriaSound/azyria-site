@@ -62,13 +62,13 @@
 
     <section class="mt-6" aria-labelledby="h-limbo">
       <h2 id="h-limbo" class="text-xl font-bold">Nuovi Caricamenti / Limbo <span id="limboN" class="tag"></span></h2>
-      <p class="text-sm text-zinc-400 mt-1">Brani ricevuti e non ancora pubblicati. Profilali e pubblicali nel catalogo.</p>
+      <p class="text-sm text-zinc-400 mt-1">Brani non ancora pubblicati. Controlla i dati letti dai file e pubblicali.</p>
 
       <div class="grid sm:grid-cols-2 gap-3 mt-3">
         <label class="rounded-2xl border-2 border-dashed border-zinc-700 p-4 text-center cursor-pointer hover:border-[var(--accent)] transition">
-          <span class="font-bold block">⬆ Carica ZIP / MP3 / JSON</span>
-          <span class="text-xs text-zinc-400">Pacchetto ZIP con MP3 + JSON (lyrics, storytelling, tag) o file singoli</span>
-          <input type="file" id="zip-input" accept=".zip" class="sr-only">
+          <span class="font-bold block">⬆ Carica i brani</span>
+          <span class="text-xs text-zinc-400">MP3, .lrc, .json, copertina o ZIP, anche più brani insieme</span>
+          <input type="file" id="files-input" multiple accept=".mp3,.zip,.json,.lrc,.jpg,.jpeg,.png,.webp" class="sr-only">
         </label>
         <button id="drive-btn" class="rounded-2xl border-2 border-dashed border-zinc-700 p-4 text-center hover:border-violet-400 transition">
           <span class="font-bold block">☁ Importa da Google Drive</span>
@@ -76,16 +76,24 @@
         </button>
       </div>
 
-      <p id="upload-status" class="text-sm text-zinc-400 mt-3"></p>
+      <p id="upload-status" role="status" class="text-sm text-zinc-400 mt-3"></p>
 
       <ul id="limbo" class="space-y-2 mt-4"></ul>
       <p id="limboEmpty" class="hidden text-zinc-500 text-center py-6">Il Limbo è vuoto.</p>
 
       <details class="mt-3 text-xs text-zinc-400">
-        <summary class="cursor-pointer">Formato JSON accettato</summary>
-        <pre class="mt-2 bg-[var(--card)] rounded-lg p-3 overflow-x-auto">{"title":"Titolo","lyrics_it":"…","lyrics_en":"…","story":"…","tags":["Mystic","House"]}</pre>
-        <p class="mt-1">Il JSON si abbina all'MP3 con lo stesso nome file (es. brano.mp3 + brano.json).</p>
+        <summary class="cursor-pointer">Come vengono letti i file</summary>
+        <p class="mt-2">Ogni dato si cerca prima nell’MP3, poi nel file .lrc e infine nel .json. Con più brani insieme, i file si abbinano per nome: brano.mp3, brano.lrc, brano.json, brano.jpg.</p>
+        <pre class="mt-2 bg-[var(--card)] rounded-lg p-3 overflow-x-auto">{"Titolo":"…","Lingua":"it","Descrizione":"Mystic, Ambient",
+ "Testi":"…","Testo sincronizzato":"[00:12.50]…","Storia":"…"}</pre>
+        <p class="mt-1">L’artista è sempre Azyria e si cambia dalla scheda del brano. La descrizione contiene i tag separati da virgole.</p>
       </details>
+    </section>
+
+    <section class="mt-10" aria-labelledby="h-pub">
+      <h2 id="h-pub" class="text-xl font-bold">Brani pubblicati <span id="publishedN" class="tag"></span></h2>
+      <p class="text-sm text-zinc-400 mt-1">Le modifiche si vedono subito sul sito e aggiornano anche l’MP3 in vendita.</p>
+      <ul id="published" class="space-y-2 mt-3"></ul>
     </section>
 
     <section class="mt-10" aria-labelledby="h-str">
@@ -108,42 +116,53 @@
   </section>
 </main>
 
-<!-- Wizard profilazione -->
+<!-- Scheda di modifica del brano -->
 <div id="wiz" class="hidden fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center">
   <form id="wForm" role="dialog" aria-modal="true" aria-labelledby="wTitle" class="up bg-[var(--card)] w-full sm:max-w-xl max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
     <div class="flex justify-between items-center">
-      <h3 id="wTitle" class="text-xl font-extrabold">Profila Brano</h3>
+      <h3 id="wTitle" class="text-xl font-extrabold"></h3>
       <button type="button" id="wClose" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button>
     </div>
-    <p id="wFile" class="text-xs text-zinc-400"></p>
-    <button type="button" id="wDemo" class="text-xs text-violet-300 underline underline-offset-2 mt-1">Compila con dati d'esempio</button>
+    <p id="wFile" class="text-xs text-zinc-400 break-words"></p>
 
-    <div class="flex gap-4 items-end mt-3">
-      <img id="wImg" alt="Anteprima copertina" class="w-28 h-28 object-cover rounded-xl bg-zinc-800 shrink-0">
-      <div class="flex-1">
-        <label class="lbl" style="margin-top:0" for="wCov">Copertina (immagine quadrata)</label>
-        <input id="wCov" type="file" accept="image/*" class="text-xs w-full">
+    <fieldset id="wFields" class="min-w-0">
+      <button type="button" id="wRead" class="chip mt-3">Leggi i dati dal file MP3</button>
+
+      <div class="flex gap-4 items-end mt-3">
+        <img id="wImg" alt="Anteprima copertina" class="w-28 h-28 object-cover rounded-xl bg-zinc-800 shrink-0">
+        <div class="flex-1 min-w-0">
+          <label class="lbl" style="margin-top:0" for="wCov">Copertina (immagine quadrata)</label>
+          <input id="wCov" type="file" accept="image/*" class="text-xs w-full">
+        </div>
       </div>
-    </div>
 
-    <label class="lbl" for="wT">Titolo</label>
-    <input id="wT" required class="fld">
+      <div class="grid sm:grid-cols-2 gap-x-3">
+        <div><label class="lbl" for="wT">Titolo</label><input id="wT" required class="fld"></div>
+        <div><label class="lbl" for="wA">Artista</label><input id="wA" class="fld" placeholder="Azyria"></div>
+      </div>
 
-    <label class="lbl" for="wLi">Lyrics (italiano)</label>
-    <textarea id="wLi" rows="5" class="fld"></textarea>
+      <label class="lbl" for="wLang">Lingua del testo</label>
+      <select id="wLang" class="fld"><option value="">Da scegliere</option></select>
 
-    <label class="lbl" for="wLe">Lyrics (traduzione inglese, facoltativa)</label>
-    <textarea id="wLe" rows="4" class="fld"></textarea>
+      <label class="lbl" for="wL">Testo</label>
+      <textarea id="wL" rows="6" class="fld"></textarea>
+      <p class="text-xs text-zinc-400 mt-1">Le indicazioni come [Chorus] non si vedono sul sito.</p>
 
-    <label class="lbl" for="wS">Storytelling (ispirazione e storia)</label>
-    <textarea id="wS" rows="4" class="fld"></textarea>
+      <label class="lbl" for="wLrc">Testo sincronizzato (.lrc)</label>
+      <textarea id="wLrc" rows="6" class="fld font-mono text-sm" placeholder="[00:12.50]Prima riga"></textarea>
+      <label class="text-xs text-zinc-400 block mt-1">Carica un file .lrc <input id="wLrcFile" type="file" accept=".lrc,.txt" class="text-xs"></label>
 
-    <fieldset class="mt-4">
-      <legend class="lbl" style="margin-top:0">Tag / Generi (almeno uno)</legend>
-      <div id="wTags" class="flex flex-wrap gap-2 mt-2"></div>
+      <label class="lbl" for="wTags">Tag separati da virgole</label>
+      <input id="wTags" class="fld" autocomplete="off">
+      <div id="wTagChips" class="flex flex-wrap gap-2 mt-2"></div>
+
+      <label class="lbl" for="wS">Storia e ispirazione</label>
+      <textarea id="wS" rows="4" class="fld"></textarea>
+
+      <button type="submit" id="wPublish" class="mt-5 w-full bg-[var(--accent)] text-black font-extrabold rounded-full py-3 active:scale-95 transition">Salva e pubblica</button>
+      <button type="submit" id="wSave" class="mt-3 w-full bg-white text-black font-extrabold rounded-full py-3 active:scale-95 transition"></button>
     </fieldset>
-
-    <button type="submit" class="mt-5 w-full bg-[var(--accent)] text-black font-extrabold rounded-full py-3 active:scale-95 transition">Pubblica nel Catalogo</button>
+    <p id="wStatus" role="status" class="text-sm text-zinc-300 mt-3"></p>
   </form>
 </div>
 

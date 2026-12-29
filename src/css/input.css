@@ -90,6 +90,12 @@ input[type=range]::-moz-range-thumb {
   margin-top: .75rem;
 }
 
+#nLyrics .lyrics { max-height: 15rem; overflow-y: auto; overscroll-behavior: contain; position: relative; }
+.lyrics-line { display: block; width: 100%; text-align: left; padding: .2rem 0; line-height: 1.45; color: #d4d4d8; min-height: .9rem; }
+/* Con i tempi, la riga cantata è bianca e le altre restano in secondo piano. */
+.lyrics[data-synced] .lyrics-line { color: #8b8b97; font-size: 1.15rem; font-weight: 700; transition: color .2s; }
+.lyrics[data-synced] .lyrics-line[aria-current] { color: #fff; }
+
 .noscroll::-webkit-scrollbar { display: none; }
 
 .up { animation: up .25s ease-out; }

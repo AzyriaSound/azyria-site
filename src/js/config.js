@@ -11,7 +11,7 @@ export const TURNSTILE_SITE_KEY = '';
 // se cambia là, va aggiornato anche qui.
 export const PRICES = { download: 1, strumentale: 1, canzone: 5 };
 
-// Lista unica dei tag ammessi (usata anche nel backoffice)
+// Tag suggeriti nel backoffice. I filtri del sito nascono dai tag dei brani pubblicati.
 export const TAGS = [
   'Ayahuasca',
   'Mystic',

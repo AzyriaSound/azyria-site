@@ -1,6 +1,9 @@
 // admin.js — logica del backoffice con grafica del prototipo
-import { supabase } from './api.js';
+import { publicUrl, supabase } from './api.js';
 import { TAGS } from './config.js';
+import { hasTimes, languageOptions } from './lyrics.js';
+import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
+import { allTags, cleanTags, escapeHtml as esc, tagKey } from './text.js';
 import JSZip from './vendor/jszip.js';
 
 // --- Riferimenti DOM ---
@@ -14,9 +17,9 @@ const menuBtn = $('#menu-btn');
 const menuPanel = $('#menu-panel');
 
 // --- Stato ---
-let limboItems = []; // brani in limbo (con status='limbo')
-let wizItem = null;
-let wizImg = null;
+let songs = []; // tutti i brani, in limbo e pubblicati
+let wizItem = null; // brano aperto nella scheda di modifica
+let wizCover = null; // nuova copertina scelta, già alleggerita
 
 // --- Toast ---
 let toastTimer;
@@ -77,8 +80,7 @@ function showAdmin() {
   loginSection.hidden = true;
   adminSection.hidden = false;
   setMenuAdmin(true);
-  loadLimbo();
-  loadInstrumentals();
+  loadSongs();
   loadInbox();
 }
 
@@ -181,100 +183,142 @@ async function lightCover(blob) {
   return light;
 }
 
-// --- Upload ZIP ---
-const zipInput = $('#zip-input');
+// --- Caricamento ---
+const filesInput = $('#files-input');
 const uploadStatus = $('#upload-status');
+const TYPES = { mp3: 'audio/mpeg', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 
-zipInput.addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  uploadStatus.textContent = 'Lettura ZIP...';
+const extension = (name) => name.split('.').pop().toLowerCase();
+const baseName = (name) => name.split('/').pop().replace(/\.[^.]+$/, '');
 
-  try {
+// Gli ZIP vengono aperti: da qui in poi contano solo i file che contengono.
+async function collectFiles(list) {
+  const files = [];
+  for (const file of list) {
+    if (extension(file.name) !== 'zip') {
+      files.push({ name: file.name, blob: file });
+      continue;
+    }
     const zip = await JSZip.loadAsync(file);
-    const files = Object.keys(zip.files).filter(name => !zip.files[name].dir);
-
-    const mp3File = files.find(f => f.endsWith('.mp3'));
-    const jsonFile = files.find(f => f.endsWith('.json'));
-    const jpgFile = files.find(f => f.endsWith('.jpg') || f.endsWith('.jpeg'));
-
-    if (!mp3File || !jsonFile) {
-      uploadStatus.textContent = 'ZIP deve contenere almeno un MP3 e un JSON';
-      return;
+    for (const entry of Object.values(zip.files)) {
+      // macOS aggiunge agli ZIP copie di servizio che non sono brani
+      if (entry.dir || /(^|\/)(__MACOSX\/|\.)/.test(entry.name)) continue;
+      files.push({ name: entry.name, blob: await entry.async('blob') });
     }
+  }
+  return files;
+}
 
-    const jsonText = await zip.file(jsonFile).async('string');
-    const meta = JSON.parse(jsonText);
+// Un gruppo per ogni MP3: gli altri file si abbinano per nome. Con un solo MP3 sono tutti suoi.
+function groupFiles(files) {
+  const mp3s = files.filter((f) => extension(f.name) === 'mp3');
+  const others = files.filter((f) => extension(f.name) !== 'mp3');
+  const used = new Set();
+  const groups = mp3s.map((mp3) => {
+    const find = (...types) => {
+      const file = others.find((f) => types.includes(extension(f.name))
+        && (mp3s.length === 1 || tagKey(baseName(f.name)) === tagKey(baseName(mp3.name))));
+      if (file) used.add(file);
+      return file?.blob;
+    };
+    return { name: baseName(mp3.name), mp3: mp3.blob, json: find('json'), lrc: find('lrc'), image: find('jpg', 'jpeg', 'png', 'webp') };
+  });
+  return { groups, unused: others.filter((f) => !used.has(f)).map((f) => f.name) };
+}
 
-    // I file estratti dallo ZIP non hanno un tipo: va indicato qui.
-    const mp3Blob = new Blob([await zip.file(mp3File).async('blob')], { type: 'audio/mpeg' });
-    let coverBlob = null;
-    if (jpgFile) coverBlob = await lightCover(new Blob([await zip.file(jpgFile).async('blob')], { type: 'image/jpeg' }));
+async function freeSlug(title) {
+  const base = title.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'brano';
+  for (let n = 0; ; n++) {
+    const slug = n ? `${base}-${n}` : base;
+    const { data, error } = await supabase.from('songs').select('id').eq('slug', slug).maybeSingle();
+    if (error) throw error;
+    if (!data) return slug;
+  }
+}
 
-    let baseSlug = (meta.title || 'senza-titolo')
-      .toLowerCase()
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
+async function uploadTo(bucket, path, blob) {
+  const { error } = await supabase.storage.from(bucket)
+    .upload(path, blob, { upsert: true, contentType: blob.type });
+  if (error) throw error;
+}
 
-    let slug = baseSlug;
-    let counter = 1;
-    while (true) {
-      const { data: existing } = await supabase
-        .from('songs')
-        .select('id')
-        .eq('slug', slug)
-        .maybeSingle();
-      if (!existing) break;
-      slug = `${baseSlug}-${counter}`;
-      counter++;
+async function importSong(group, status) {
+  const mp3 = new Blob([group.mp3], { type: TYPES.mp3 });
+  const lrc = group.lrc && await group.lrc.text();
+  if (lrc && !hasTimes(lrc)) throw new Error('il file .lrc non contiene tempi');
+  const details = mergeDetails(
+    readMp3(await mp3.arrayBuffer()),
+    lrc && { synced: lrc.trim() },
+    group.json && readJson(await group.json.text()),
+    { title: group.name },
+  );
+
+  const slug = await freeSlug(details.title);
+  status('caricamento in Limbo...');
+  await uploadTo('limbo', `${slug}.mp3`, mp3);
+  const stream = await uploadStream(slug, mp3, (n) => status(`preparazione versione streaming... ${n}%`));
+
+  let coverPath = null;
+  const image = group.image ? new Blob([group.image], { type: TYPES.jpg }) : details.cover;
+  if (image) {
+    coverPath = `${slug}.jpg`;
+    await uploadTo('limbo', coverPath, await lightCover(image));
+  }
+
+  const { data, error } = await supabase.from('songs').insert({
+    slug,
+    title: details.title,
+    status: 'limbo',
+    tags: cleanTags(details.tags, allTags(songs)),
+    language: details.language ?? null,
+    lyrics: details.lyrics ?? null,
+    synced_lyrics: details.synced ?? null,
+    story: details.story ?? null,
+    stream_path: stream.path,
+    duration_s: stream.duration,
+    master_path: `${slug}.mp3`,
+    cover_path: coverPath,
+    source: 'upload',
+  }).select('id').single();
+  if (error) throw error;
+  return data.id;
+}
+
+filesInput.addEventListener('change', async () => {
+  const list = [...filesInput.files];
+  filesInput.value = ''; // così si può riscegliere lo stesso file dopo un errore
+  if (!list.length) return;
+  filesInput.disabled = true;
+  uploadStatus.textContent = 'Lettura dei file...';
+
+  const loaded = [];
+  const problems = [];
+  try {
+    const { groups, unused } = groupFiles(await collectFiles(list));
+    if (!groups.length) problems.push('Serve almeno un file MP3.');
+    else if (unused.length) problems.push(`File senza un MP3 con lo stesso nome: ${unused.join(', ')}.`);
+    for (const group of groups) {
+      try {
+        loaded.push(await importSong(group, (text) => { uploadStatus.textContent = `${group.name}: ${text}`; }));
+      } catch (err) {
+        console.error(err);
+        problems.push(`${group.name}: ${err.message}.`);
+      }
     }
-
-    uploadStatus.textContent = 'Caricamento in limbo...';
-
-    const mp3Path = `${slug}.mp3`;
-    const { error: mp3Err } = await supabase.storage
-      .from('limbo')
-      .upload(mp3Path, mp3Blob, { upsert: true });
-    if (mp3Err) throw mp3Err;
-
-    const stream = await uploadStream(slug, mp3Blob, (n) => {
-      uploadStatus.textContent = `Preparazione versione streaming... ${n}%`;
-    });
-
-    let coverPath = null;
-    if (coverBlob) {
-      coverPath = `${slug}.jpg`;
-      const { error: coverErr } = await supabase.storage
-        .from('limbo')
-        .upload(coverPath, coverBlob, { upsert: true });
-      if (coverErr) throw coverErr;
-    }
-
-    const { error: dbErr } = await supabase.from('songs').insert({
-      slug,
-      title: meta.title,
-      status: 'limbo',
-      tags: meta.tags || [],
-      story: meta.story || null,
-      lyrics_it: meta.lyrics_it || null,
-      lyrics_en: meta.lyrics_en || null,
-      stream_path: stream.path,
-      duration_s: stream.duration,
-      master_path: mp3Path,
-      cover_path: coverPath,
-      source: 'upload',
-    });
-    if (dbErr) throw dbErr;
-
-    uploadStatus.textContent = `Brano "${meta.title}" caricato in Limbo.`;
-    loadLimbo();
-    toast(`"${meta.title}" caricato in Limbo`);
   } catch (err) {
     console.error(err);
-    uploadStatus.textContent = 'Errore: ' + err.message;
-    toast('Errore: ' + err.message);
+    problems.push('Errore: ' + err.message);
   }
+  filesInput.disabled = false;
+
+  const done = loaded.length === 1 ? '1 brano caricato in Limbo.' : loaded.length ? `${loaded.length} brani caricati in Limbo.` : '';
+  uploadStatus.textContent = [done, ...problems].filter(Boolean).join(' ');
+  await loadSongs();
+  // Con un solo brano si passa subito al controllo dei dati letti.
+  if (loaded.length === 1) openWiz(loaded[0]);
 });
 
 // --- Bottone Drive (simulato) ---
@@ -282,71 +326,87 @@ $('#drive-btn')?.addEventListener('click', () => {
   toast('Simulazione: in produzione i file arrivano dalla Drive API tramite il tuo server.');
 });
 
-// --- Lista Limbo ---
-async function loadLimbo() {
-  const container = $('#limbo');
-  const empty = $('#limboEmpty');
-  const count = $('#limboN');
-  if (!container) return;
-
-  const { data, error } = await supabase
-    .from('songs')
-    .select('*')
-    .eq('status', 'limbo')
-    .order('created_at', { ascending: false });
-
+// --- Elenchi dei brani ---
+async function loadSongs() {
+  const { data, error } = await supabase.from('songs').select('*')
+    .order('published_at', { ascending: false }).order('created_at', { ascending: false });
   if (error) {
-    container.innerHTML = `<li class="text-red-400">Errore: ${error.message}</li>`;
+    for (const id of ['#limbo', '#published']) $(id).replaceChildren(inboxRow('Errore: ' + error.message));
     return;
   }
+  songs = data;
+  const limbo = songs.filter((s) => s.status === 'limbo');
+  const published = songs.filter((s) => s.status === 'published');
+  $('#limboN').textContent = limbo.length;
+  $('#limboEmpty').classList.toggle('hidden', limbo.length > 0);
+  $('#publishedN').textContent = published.length;
+  $('#limbo').innerHTML = limbo.map((s) => songItem(s, 'Controlla e pubblica')).join('');
+  $('#published').innerHTML = published.map((s) => songItem(s, 'Modifica')).join('');
+  loadInstrumentals();
+}
 
-  limboItems = data;
-  if (count) count.textContent = data.length;
-  if (empty) empty.classList.toggle('hidden', data.length > 0);
+// Ciò che manca si vede già dall'elenco.
+function missing(song) {
+  return [
+    !song.lyrics && !song.synced_lyrics && 'testo',
+    !hasTimes(song.synced_lyrics) && 'testo sincronizzato',
+    !song.language && 'lingua',
+    !song.tags?.length && 'tag',
+    !song.cover_path && 'copertina',
+  ].filter(Boolean);
+}
 
-  container.innerHTML = data.map(song => `
+function songItem(song, action) {
+  const gaps = missing(song);
+  return `
     <li class="flex items-center gap-3 p-3 rounded-xl bg-[var(--card)]">
-      <span class="text-2xl" aria-hidden="true">🎵</span>
       <div class="min-w-0 flex-1">
-        <p class="font-bold truncate">${song.title}</p>
-        <p class="text-xs text-zinc-400 truncate">${song.slug}.mp3 · ${song.source || 'upload'}</p>
+        <p class="font-bold truncate">${esc(song.title)}</p>
+        <p class="text-xs text-zinc-400">${esc(gaps.length ? 'Manca: ' + gaps.join(', ') : 'Dati completi')}</p>
       </div>
-      <button class="preview-btn shrink-0 w-10 h-10 rounded-full bg-[var(--card2)] flex items-center justify-center active:scale-95 transition" data-id="${song.id}" aria-label="Anteprima">
+      <button type="button" class="preview-btn shrink-0 w-10 h-10 rounded-full bg-[var(--card2)] flex items-center justify-center active:scale-95 transition" data-id="${song.id}" aria-label="Ascolta ${esc(song.title)}">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
       </button>
-      <button class="wiz-btn shrink-0 bg-[var(--violet)] font-bold rounded-full px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}">Profila Brano</button>
-    </li>
-  `).join('');
+      <button type="button" class="wiz-btn shrink-0 bg-[var(--violet)] font-bold rounded-full px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}">${action}</button>
+    </li>`;
+}
 
-  // Delegazione eventi
-  container.onclick = (e) => {
-    const wizBtn = e.target.closest('.wiz-btn');
-    if (wizBtn) {
-      openWiz(wizBtn.dataset.id);
-      return;
-    }
-    const prevBtn = e.target.closest('.preview-btn');
-    if (prevBtn) {
-      const song = limboItems.find(s => s.id === prevBtn.dataset.id);
-      if (song && song.stream_path) {
-        limboUrl(song.stream_path)
-          .then(url => new Audio(url).play())
-          .catch(err => toast('Anteprima non disponibile: ' + err.message));
-      }
-      return;
-    }
-  };
+// Un solo ascolto alla volta: un secondo tocco lo ferma.
+const preview = new Audio();
+async function togglePreview(id) {
+  if (preview.dataset.id === id && !preview.paused) {
+    preview.pause();
+    return;
+  }
+  const song = songs.find((s) => s.id === id);
+  if (!song?.stream_path) return;
+  try {
+    preview.src = await songUrl(song, 'stream', song.stream_path);
+    preview.dataset.id = id;
+    await preview.play();
+  } catch (err) {
+    if (err.name !== 'AbortError') toast('Anteprima non disponibile: ' + err.message);
+  }
+}
+
+// I file di un brano in limbo stanno tutti nel bucket privato limbo.
+const songUrl = (song, bucket, path) =>
+  song.status === 'limbo' ? limboUrl(path) : publicUrl(bucket, path);
+
+for (const id of ['#limbo', '#published']) {
+  $(id).addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (button?.matches('.wiz-btn')) openWiz(button.dataset.id);
+    if (button?.matches('.preview-btn')) togglePreview(button.dataset.id);
+  });
 }
 
 // --- Versioni strumentali ---
 // Il file va subito nel bucket privato dei master: si scarica solo dopo l'acquisto.
-async function loadInstrumentals() {
-  const { data, error } = await supabase.from('songs')
-    .select('id, slug, title, instrumental_path').eq('status', 'published')
-    .order('published_at', { ascending: false });
+function loadInstrumentals() {
+  const published = songs.filter((s) => s.status === 'published');
   $('#instrumentals').replaceChildren(
-    ...(error ? [inboxRow('Errore: ' + error.message)]
-      : data.length ? data.map(instrumentalRow) : [inboxRow('', 'Ancora nessun brano pubblicato.')]));
+    ...(published.length ? published.map(instrumentalRow) : [inboxRow('', 'Ancora nessun brano pubblicato.')]));
 }
 
 function instrumentalRow(song) {
@@ -370,9 +430,8 @@ function instrumentalRow(song) {
     toast('Caricamento della versione strumentale...');
     try {
       const path = `${song.slug}-strumentale.mp3`;
-      const { error: upErr } = await supabase.storage.from('masters')
-        .upload(path, new Blob([file], { type: 'audio/mpeg' }), { upsert: true });
-      if (upErr) throw upErr;
+      const tagged = writeMp3(await file.arrayBuffer(), instrumentalDetails(song), await currentCover(song));
+      await uploadTo('masters', path, tagged);
       const { error: dbErr } = await supabase.from('songs')
         .update({ instrumental_path: path }).eq('id', song.id);
       if (dbErr) throw dbErr;
@@ -380,7 +439,7 @@ function instrumentalRow(song) {
     } catch (err) {
       toast('Errore: ' + err.message);
     }
-    loadInstrumentals();
+    loadSongs();
   });
   label.append(input);
   li.append(label);
@@ -428,176 +487,253 @@ async function loadInbox() {
     inboxRow(c.email, [c.name, c.consent_at && `consenso ${when(c.consent_at)}`].filter(Boolean).join(' · ')));
 }
 
-// --- Wizard ---
+// --- Scheda di modifica: vale per i brani in limbo e per quelli pubblicati ---
+const EMPTY_COVER = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#22222c"/></svg>');
+const wizStatus = (text) => { $('#wStatus').textContent = text; };
+
+$('#wLang').append(...languageOptions().map(({ code, name }) => new Option(name, code)));
+
 function openWiz(songId) {
-  wizItem = limboItems.find(s => s.id === songId);
+  wizItem = songs.find((s) => s.id === songId);
   if (!wizItem) return;
-  wizImg = null;
+  const item = wizItem;
+  const limbo = item.status === 'limbo';
+  wizCover = null;
+  wizStatus('');
 
-  $('#wFile').textContent = `${wizItem.slug}.mp3 · ${wizItem.source || 'upload'}`;
-  $('#wT').value = wizItem.title || '';
-  $('#wLi').value = wizItem.lyrics_it || '';
-  $('#wLe').value = wizItem.lyrics_en || '';
-  $('#wS').value = wizItem.story || '';
+  $('#wTitle').textContent = limbo ? 'Controlla e pubblica' : 'Modifica brano';
+  $('#wFile').textContent = limbo ? 'Non ancora pubblicato' : `Pubblicato · /brano/${item.slug}`;
+  $('#wPublish').hidden = !limbo;
+  $('#wSave').textContent = limbo ? 'Salva senza pubblicare' : 'Salva le modifiche';
+  $('#wT').value = item.title || '';
+  $('#wA').value = item.artist || 'Azyria';
+  $('#wLang').value = item.language || '';
+  $('#wL').value = item.lyrics || '';
+  $('#wLrc').value = item.synced_lyrics || '';
+  $('#wS').value = item.story || '';
   $('#wCov').value = '';
-  $('#wImg').src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#22222c"/></svg>');
-
-  if (wizItem.cover_path) {
-    const item = wizItem;
-    limboUrl(item.cover_path)
-      .then(url => { if (wizItem === item && !wizImg) $('#wImg').src = url; })
-      .catch(err => console.warn('Copertina non disponibile:', err));
+  $('#wLrcFile').value = '';
+  $('#wImg').src = EMPTY_COVER;
+  if (item.cover_path) {
+    Promise.resolve(songUrl(item, 'covers', item.cover_path))
+      .then((url) => { if (wizItem === item && !wizCover) $('#wImg').src = url; })
+      .catch((err) => console.warn('Copertina non disponibile:', err));
   }
-
-  const currentTags = (wizItem.tags || []).map(t => t.toLowerCase());
-  $('#wTags').innerHTML = TAGS.map(t => `
-    <label class="chip flex items-center gap-2">
-      <input type="checkbox" name="wtag" value="${t}" class="accent-green-600" ${currentTags.includes(t.toLowerCase()) ? 'checked' : ''}>
-      ${t}
-    </label>
-  `).join('');
+  setTags(item.tags || []);
 
   $('#wiz').classList.remove('hidden');
+  $('#wForm').scrollTop = 0;
   document.body.style.overflow = 'hidden';
 }
 
 function closeWiz() {
+  if ($('#wFields').disabled) return; // salvataggio in corso
+  wizItem = null;
   $('#wiz').classList.add('hidden');
   document.body.style.overflow = '';
 }
 
-function pickCover(inp) {
-  const f = inp.files[0];
-  if (!f) return;
-  const r = new FileReader();
-  r.onload = () => { wizImg = r.result; $('#wImg').src = wizImg; };
-  r.readAsDataURL(f);
+const formTags = () => cleanTags($('#wTags').value, [...allTags(songs), ...TAGS]);
+
+function setTags(tags) {
+  $('#wTags').value = tags.join(', ');
+  paintTagChips();
 }
 
-function demoFill() {
-  $('#wT').value = 'Rotta verso Ovest';
-  $('#wLi').value = 'Seguo il vento oltre il confine,\nla strada è un sogno che non ha fine.';
-  $('#wLe').value = 'I follow the wind beyond the border,\nthe road is a dream with no end.';
-  $('#wS').value = 'Scritta in un viaggio verso ovest, al tramonto.';
-  document.querySelectorAll('[name=wtag]').forEach(c => c.checked = ['Rock', 'Mystic', 'Italian Sounding'].includes(c.value));
+// Sotto al campo, i tag già usati o suggeriti: un tocco li aggiunge o li toglie.
+function paintTagChips() {
+  const chosen = new Set(formTags().map(tagKey));
+  $('#wTagChips').replaceChildren(...cleanTags([...allTags(songs), ...TAGS]).map((tag) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.textContent = tag;
+    chip.setAttribute('aria-pressed', chosen.has(tagKey(tag)));
+    chip.addEventListener('click', () => {
+      const tags = formTags();
+      setTags(chosen.has(tagKey(tag)) ? tags.filter((t) => tagKey(t) !== tagKey(tag)) : [...tags, tag]);
+    });
+    return chip;
+  }));
 }
 
-// --- Pubblicazione (chiama Edge Function publish-song) ---
-async function publish(e) {
-  e.preventDefault();
-  if (!wizItem) return;
+async function pickCover(file) {
+  if (!file) return;
+  try {
+    wizCover = await lightCover(file);
+    const reader = new FileReader();
+    reader.onload = () => { $('#wImg').src = reader.result; };
+    reader.readAsDataURL(wizCover);
+  } catch (err) {
+    console.error(err);
+    toast('Copertina non leggibile: usa un file JPG o PNG.');
+  }
+}
 
-  const tags = [...document.querySelectorAll('[name=wtag]:checked')].map(c => c.value);
-  if (!tags.length) {
-    toast('Seleziona almeno un tag.');
+async function pickLrc(file) {
+  if (!file) return;
+  const text = await file.text();
+  if (!hasTimes(text)) {
+    toast('Questo file non contiene tempi: serve un .lrc.');
     return;
   }
+  $('#wLrc').value = text.trim();
+  if (!$('#wL').value.trim()) $('#wL').value = plainText(text);
+}
 
-  const title = $('#wT').value.trim();
-  if (!title) {
-    toast('Il titolo è obbligatorio.');
-    return;
+const masterBucket = (song) => song.status === 'limbo' ? 'limbo' : 'masters';
+
+async function download(bucket, path) {
+  const { data, error } = await supabase.storage.from(bucket).download(path);
+  if (error) throw error;
+  return data;
+}
+
+// Riempie la scheda con ciò che c'è nell'MP3. Si salva solo dopo il controllo.
+async function readFromMp3() {
+  const item = wizItem;
+  if (!item.master_path) return;
+  wizStatus('Lettura del file MP3...');
+  try {
+    const file = await download(masterBucket(item), item.master_path);
+    const found = mergeDetails(readMp3(await file.arrayBuffer()));
+    if (wizItem !== item) return;
+    const filled = [];
+    const put = (id, value, name) => { if (value) { $(id).value = value; filled.push(name); } };
+    if (!$('#wT').value.trim()) put('#wT', found.title, 'titolo');
+    put('#wL', found.lyrics, 'testo');
+    put('#wLrc', found.synced, 'testo sincronizzato');
+    put('#wLang', found.language, 'lingua');
+    if (found.tags?.length) { setTags(cleanTags([...formTags(), ...found.tags])); filled.push('tag'); }
+    wizStatus(filled.length ? `Letti dal file: ${filled.join(', ')}. Controlla e salva.` : 'Il file MP3 non contiene altri dati.');
+  } catch (err) {
+    console.error(err);
+    wizStatus('Errore: ' + err.message);
+  }
+}
+
+// La copertina attuale, nel formato che serve per scriverla nell'MP3.
+async function currentCover(song) {
+  if (!song.cover_path) return null;
+  const blob = await download(song.status === 'limbo' ? 'limbo' : 'covers', song.cover_path);
+  return coverBytes(blob);
+}
+const coverBytes = async (blob) => ({
+  type: blob.type.startsWith('image/') ? blob.type : 'image/jpeg',
+  bytes: new Uint8Array(await blob.arrayBuffer()),
+});
+
+const instrumentalDetails = (song) =>
+  ({ title: `${song.title} (strumentale)`, artist: song.artist, tags: song.tags, language: null, lyrics: null, synced_lyrics: null });
+
+// Aggiorna i dati dentro gli MP3 in vendita, senza toccare l'audio.
+async function retagFiles(song) {
+  const cover = await currentCover(song);
+  const files = [[masterBucket(song), song.master_path, song], ['masters', song.instrumental_path, instrumentalDetails(song)]];
+  for (const [bucket, path, details] of files) {
+    if (!path) continue;
+    const file = await download(bucket, path);
+    await uploadTo(bucket, path, writeMp3(await file.arrayBuffer(), details, cover));
+  }
+}
+
+function readForm() {
+  const synced = $('#wLrc').value.trim();
+  const values = {
+    title: $('#wT').value.trim(),
+    artist: $('#wA').value.trim() || 'Azyria',
+    language: $('#wLang').value || null,
+    lyrics: $('#wL').value.trim() || (synced ? plainText(synced) : null),
+    synced_lyrics: synced || null,
+    story: $('#wS').value.trim() || null,
+    tags: formTags(),
+  };
+  if (!values.title) throw new Error('Il titolo è obbligatorio.');
+  if (synced && !hasTimes(synced)) throw new Error('Il testo sincronizzato non contiene tempi come [00:12.50].');
+  if (values.lyrics && !values.language) throw new Error('Scegli la lingua del testo.');
+  return values;
+}
+
+async function saveSong(item) {
+  const values = readForm();
+  const oldCover = item.cover_path;
+  if (wizCover) {
+    wizStatus('Caricamento della copertina...');
+    const limbo = item.status === 'limbo';
+    // Un nome nuovo a ogni cambio, altrimenti i browser mostrano ancora quella vecchia.
+    values.cover_path = limbo ? `${item.slug}.jpg` : `${item.slug}-${Date.now()}.jpg`;
+    await uploadTo(limbo ? 'limbo' : 'covers', values.cover_path, wizCover);
   }
 
-  // Aggiorna i metadati del brano (prima di pubblicare)
-  const { error: updErr } = await supabase
-    .from('songs')
-    .update({
-      title,
-      tags,
-      story: $('#wS').value.trim() || null,
-      lyrics_it: $('#wLi').value.trim() || null,
-      lyrics_en: $('#wLe').value.trim() || null,
-    })
-    .eq('id', wizItem.id);
-
-  if (updErr) {
-    toast('Errore aggiornamento: ' + updErr.message);
-    return;
+  wizStatus('Salvataggio...');
+  const { data, error } = await supabase.from('songs').update(values).eq('id', item.id).select().single();
+  if (error) throw error;
+  Object.assign(item, data);
+  wizCover = null;
+  if (oldCover && oldCover !== item.cover_path) {
+    const { error: rmErr } = await supabase.storage.from('covers').remove([oldCover]);
+    if (rmErr) console.warn('Vecchia copertina non eliminata:', rmErr);
   }
 
-  // Se è stata caricata una nuova copertina, caricala in limbo
-  if (wizImg) {
-    let blob;
-    try {
-      blob = await lightCover(await (await fetch(wizImg)).blob());
-    } catch (err) {
-      console.error(err);
-      toast('Copertina non leggibile: usa un file JPG o PNG.');
-      return;
-    }
-    const coverPath = `${wizItem.slug}.jpg`;
-    const { error: coverErr } = await supabase.storage
-      .from('limbo')
-      .upload(coverPath, blob, { upsert: true, contentType: blob.type });
-    if (coverErr) {
-      toast('Errore copertina: ' + coverErr.message);
-      return;
-    }
-    const { error: pathErr } = await supabase
-      .from('songs').update({ cover_path: coverPath }).eq('id', wizItem.id);
-    if (pathErr) {
-      toast('Errore copertina: ' + pathErr.message);
-      return;
-    }
+  wizStatus('Aggiornamento del file MP3...');
+  try {
+    await retagFiles(item);
+  } catch (err) {
+    console.error(err);
+    throw new Error('Dati salvati sul sito, ma il file MP3 non è stato aggiornato: ' + err.message);
   }
+}
 
-  // I brani caricati prima di questa versione hanno solo il master
-  if (wizItem.stream_path === wizItem.master_path) {
-    try {
-      toast('Preparazione versione streaming...');
-      const { data: master, error: dlErr } = await supabase.storage
-        .from('limbo').download(wizItem.master_path);
-      if (dlErr) throw dlErr;
-      const stream = await uploadStream(wizItem.slug, master);
-      const { error: pathErr } = await supabase
-        .from('songs')
-        .update({ stream_path: stream.path, duration_s: stream.duration })
-        .eq('id', wizItem.id);
-      if (pathErr) throw pathErr;
-      wizItem.stream_path = stream.path;
-    } catch (err) {
-      toast('Errore versione streaming: ' + err.message);
-      return;
-    }
+async function publishSong(item) {
+  // I brani caricati con le prime versioni del sito hanno solo il master
+  if (item.stream_path === item.master_path) {
+    wizStatus('Preparazione versione streaming...');
+    const stream = await uploadStream(item.slug, await download('limbo', item.master_path));
+    const { error } = await supabase.from('songs')
+      .update({ stream_path: stream.path, duration_s: stream.duration }).eq('id', item.id);
+    if (error) throw error;
+    item.stream_path = stream.path;
   }
-
-  // Chiama la Edge Function publish-song
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) {
-    toast('Sessione scaduta, rifai login');
-    return;
-  }
-
-  const { data, error } = await supabase.functions.invoke('publish-song', {
-    body: { songId: wizItem.id },
-  });
-
+  wizStatus('Pubblicazione...');
+  const { data, error } = await supabase.functions.invoke('publish-song', { body: { songId: item.id } });
   if (error) {
-    if (error.context) {
-      const body = await error.context.text();
-      toast(`Errore ${error.context.status}: ${body}`);
-    } else {
-      toast('Errore: ' + error.message);
-    }
-    return;
+    const body = await error.context?.json?.().catch(() => null);
+    throw new Error(body?.error ?? error.message);
   }
-  if (data?.error) {
-    toast('Errore: ' + data.error);
-    return;
-  }
+  if (data?.error) throw new Error(data.error);
+}
 
+async function submitWiz(e) {
+  e.preventDefault();
+  const item = wizItem;
+  if (!item) return;
+  const publishing = e.submitter === $('#wPublish');
+  try {
+    if (publishing && !formTags().length) throw new Error('Aggiungi almeno un tag.');
+    $('#wFields').disabled = true;
+    await saveSong(item);
+    if (publishing) await publishSong(item);
+  } catch (err) {
+    console.error(err);
+    wizStatus(err.message);
+    toast(err.message);
+    $('#wFields').disabled = false;
+    loadSongs();
+    return;
+  }
+  $('#wFields').disabled = false;
   closeWiz();
-  loadLimbo();
-  loadInstrumentals();
-  toast(`"${title}" pubblicato nel catalogo!`);
+  toast(publishing ? `"${item.title}" pubblicato nel catalogo!` : `"${item.title}" aggiornato.`);
+  loadSongs();
 }
 
 // Niente onclick nell'HTML: la Content-Security-Policy blocca il codice in linea.
-$('#wForm').addEventListener('submit', publish);
+$('#wForm').addEventListener('submit', submitWiz);
 $('#wClose').addEventListener('click', closeWiz);
-$('#wDemo').addEventListener('click', demoFill);
-$('#wCov').addEventListener('change', (e) => pickCover(e.target));
+$('#wRead').addEventListener('click', readFromMp3);
+$('#wTags').addEventListener('input', paintTagChips);
+$('#wCov').addEventListener('change', (e) => pickCover(e.target.files[0]));
+$('#wLrcFile').addEventListener('change', (e) => pickLrc(e.target.files[0]));
 $('#wiz').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeWiz(); });
 
 // --- Avvio ---

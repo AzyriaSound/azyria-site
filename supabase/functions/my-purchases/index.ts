@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
       }
       const { column, suffix } = FILES[kind];
       const { data: song, error } = await admin
-        .from('songs').select('title, master_path, instrumental_path').eq('id', songId).maybeSingle();
+        .from('songs').select('title, artist, master_path, instrumental_path').eq('id', songId).maybeSingle();
       if (error) throw error;
       const path = song?.[column];
       if (!path) return json({ error: 'File non disponibile' }, 404);
@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
       // Un'ora basta: il link si può richiedere di nuovo quando serve.
       const { data: signed, error: signErr } = await admin.storage
         .from('masters')
-        .createSignedUrl(path, 3600, { download: `Azyria - ${song.title}${suffix}.mp3` });
+        .createSignedUrl(path, 3600, { download: `${song.artist} - ${song.title}${suffix}.mp3` });
       if (signErr) throw signErr;
       return json({ url: signed.signedUrl });
     }
