@@ -100,9 +100,29 @@ async function subscribe(db: SupabaseClient, body: Record<string, unknown>) {
   if (error) throw error;
 }
 
+// Il prefisso deve essere tra quelli scelti nel backoffice.
+async function phoneOf(db: SupabaseClient, prefixValue: unknown, value: unknown): Promise<string> {
+  const prefix = text(prefixValue, 'Prefisso', 5);
+  const number = text(value, 'Telefono', 20).replace(/[\s().\/-]/g, '');
+  if (number.startsWith('+') || number.startsWith('00')) {
+    throw new UserError('Telefono: scrivi il numero senza prefisso, che si sceglie dal menu');
+  }
+  if (!/^\d{4,14}$/.test(number) || prefix.length - 1 + number.length > 15) {
+    throw new UserError('Telefono non valido');
+  }
+  const { count, error } = await db.from('phone_prefixes')
+    .select('position', { count: 'exact', head: true }).eq('prefix', prefix);
+  if (error) throw error;
+  if (!count) throw new UserError('Prefisso non valido');
+  return `${prefix} ${number}`;
+}
+
 async function requestEvent(db: SupabaseClient, body: Record<string, unknown>) {
   const email = emailOf(body.email);
-  const name = text(body.name, 'Nome', 100);
+  const firstName = text(body.firstName, 'Nome', 60);
+  const lastName = text(body.lastName, 'Cognome', 60);
+  const organization = text(body.organization, 'Organizzazione', 100, false);
+  const phone = await phoneOf(db, body.phonePrefix, body.phone);
   const type = text(body.type, 'Tipo di evento', 50);
   if (!EVENT_TYPES.includes(type)) throw new UserError('Tipo di evento non valido');
   const date = text(body.date, 'Data', 10, false);
@@ -119,7 +139,11 @@ async function requestEvent(db: SupabaseClient, body: Record<string, unknown>) {
   }
 
   const { error } = await db.from('requests').insert({
-    kind: 'evento', name, email, payload: { type, date, message }, status: 'new',
+    kind: 'evento',
+    name: `${firstName} ${lastName}`,
+    email,
+    payload: { firstName, lastName, organization, phone, type, date, message },
+    status: 'new',
   });
   if (error) throw error;
 }

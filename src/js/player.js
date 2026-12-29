@@ -77,18 +77,26 @@ function shuffled(list) {
 }
 
 // Avvia un elenco di brani. Con il casuale attivo il brano scelto resta il primo.
-export function playList(ids, start = 0, { random } = {}) {
+export function playList(ids, from = 0, { random } = {}) {
   if (!ids.length) return;
+  const playing = currentSong()?.id;
   if (random !== undefined) shuffle = random;
   base = [...ids];
   if (shuffle) {
-    const first = random ? Math.floor(Math.random() * ids.length) : start;
+    const first = random ? Math.floor(Math.random() * ids.length) : from;
     queue = [ids[first], ...shuffled(ids.filter((_, i) => i !== first))];
-    start = 0;
+    from = 0;
   } else {
     queue = [...ids];
   }
-  playAt(start);
+  // Lo stesso brano continua da dov'è: cambia solo ciò che verrà dopo.
+  if (queue[from] === playing && !audio.ended && !audio.error) {
+    qi = from;
+    start();
+    changed();
+    return;
+  }
+  playAt(from);
 }
 
 export function playNext(id) {
@@ -236,6 +244,7 @@ function paintTime() {
   const { currentTime, duration } = audio;
   const now = audio.readyState ? currentTime : resumeAt;
   lyrics.tick(now);
+  for (const listener of timeListeners) listener(currentSong(), now);
   for (const id of ['#tNow', '#nNow']) $(id).textContent = now ? fmt(now) : '0:00';
   for (const id of ['#tDur', '#nDur']) $(id).textContent = duration ? fmt(duration) : fmt(currentSong()?.duration_s);
   for (const id of ['#seek', '#nSeek']) {
@@ -290,6 +299,17 @@ function changed() {
   paintTime();
   remember();
   window.dispatchEvent(new CustomEvent('azyria:song'));
+}
+
+// Per il testo nella scheda di un brano: segue la musica solo se è quello che suona.
+const timeListeners = [];
+export const onTime = (listener) => timeListeners.push(listener);
+
+export function playFromTime(song, ids, time) {
+  if (currentSong()?.id !== song.id) playList(ids, Math.max(0, ids.indexOf(song.id)));
+  else if (audio.paused) start();
+  if (audio.readyState) seekTo(time);
+  else resumeAt = time;
 }
 
 export function openNowPlaying() {
