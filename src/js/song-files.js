@@ -106,7 +106,7 @@ export function writeMp3(buffer, song, cover) {
   put('USLT', song.lyrics && [{ language, descriptor: '', text: song.lyrics }]);
   put('SYLT', hasTimes(song.synced_lyrics) && [{
     language, format: 2, type: 1, descriptor: '',
-    data: songLines(song).map(({ time, text }) => ({ time: Math.round(time * 1000), line: text })),
+    data: songLines(song).filter((line) => !line.gap).map(({ time, text }) => ({ time: Math.round(time * 1000), line: text })),
   }]);
   put('COMM', song.tags?.length && [{ language, descriptor: '', text: song.tags.join(', ') }]);
   if (cover) v2.APIC = [{ format: cover.type, type: 3, description: 'Cover', data: [...cover.bytes] }];

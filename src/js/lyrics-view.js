@@ -1,6 +1,6 @@
 // lyrics-view.js — testo di un brano con menu delle lingue; con i tempi segue la musica
 import { languageName, languageOptions, songLines } from './lyrics.js';
-import { el, readStore, writeStore } from './ui.js';
+import { el, readStore, toast, writeStore } from './ui.js';
 
 const STORE = 'azyria_lyrics_language';
 const translations = new Map(); // "id/lingua" → righe, valide finché la pagina è aperta
@@ -26,14 +26,44 @@ export function createLyricsView(root, { onSeek } = {}) {
   const label = el('label', 'flex items-center justify-between gap-3 mt-4 text-sm text-zinc-400', 'Lingua del testo');
   const select = el('select', 'bg-[var(--card2)] text-white rounded-lg p-2 min-w-0');
   label.append(select);
-  const note = el('p', 'text-xs text-zinc-400 mt-2');
+  const note = el('p', 'text-xs text-zinc-400');
   note.setAttribute('role', 'status');
+  const copy = el('button', 'chip shrink-0 ml-auto active:scale-95', 'Copia testo');
+  copy.type = 'button';
+  const bar = el('div', 'flex items-center justify-between gap-3 mt-2');
+  bar.append(note, copy);
   const box = el('div', 'lyrics mt-2');
-  root.append(label, note, box);
+  root.append(label, bar, box);
   root.hidden = true;
 
   // Chi scorre il testo a mano non viene riportato subito alla riga cantata.
   for (const event of ['wheel', 'touchmove']) box.addEventListener(event, () => { touchedAt = Date.now(); }, { passive: true });
+
+  // Copia ciò che si vede: l'originale o la traduzione.
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(nodes.map((node) => node.textContent).join('\n').trim());
+      toast('Testo copiato');
+    } catch {
+      toast('Copia non riuscita: seleziona il testo e copialo.');
+    }
+  });
+
+  // Selezionare il testo non deve spostare la musica: né trascinando, né con il doppio clic,
+  // né con il clic che toglie la selezione.
+  const selecting = () => {
+    const selection = getSelection();
+    return !selection.isCollapsed && selection.containsNode(box, true);
+  };
+  let hadSelection = false;
+  let seekTimer;
+  box.addEventListener('pointerdown', () => { hadSelection = selecting(); }, true);
+  function seekOnClick(e, time) {
+    clearTimeout(seekTimer);
+    if (hadSelection || selecting() || e.detail > 1) return;
+    // Con il mouse si aspetta un attimo, per capire se arriva un secondo clic.
+    seekTimer = setTimeout(() => { touchedAt = 0; onSeek(time); }, e.pointerType === 'touch' ? 0 : 250);
+  }
 
   select.addEventListener('change', () => {
     writeStore(STORE, select.value);
@@ -44,10 +74,19 @@ export function createLyricsView(root, { onSeek } = {}) {
     const synced = !!onSeek && lines[0]?.time != null;
     box.toggleAttribute('data-synced', synced);
     nodes = texts.map((text, i) => {
-      const node = el(synced && text ? 'button' : 'p', 'lyrics-line', text);
+      // Non un <button>: il suo testo non si può selezionare.
+      const node = el('div', 'lyrics-line', text);
+      if (!text) node.append(el('br')); // così la riga vuota resta anche nel testo copiato
       if (synced && text) {
-        node.type = 'button';
-        node.addEventListener('click', () => { touchedAt = 0; onSeek(lines[i].time); });
+        node.setAttribute('role', 'button');
+        node.tabIndex = 0;
+        node.addEventListener('click', (e) => seekOnClick(e, lines[i].time));
+        node.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          touchedAt = 0;
+          onSeek(lines[i].time);
+        });
       }
       return node;
     });
@@ -90,7 +129,7 @@ export function createLyricsView(root, { onSeek } = {}) {
     const node = nodes[i];
     if (!node) return;
     node.setAttribute('aria-current', 'true');
-    if (Date.now() - touchedAt < 4000) return;
+    if (Date.now() - touchedAt < 4000 || selecting()) return;
     const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
     box.scrollTo({ top: node.offsetTop - (box.clientHeight - node.offsetHeight) / 2, behavior: smooth ? 'smooth' : 'auto' });
   }

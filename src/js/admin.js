@@ -1,7 +1,7 @@
 // admin.js — logica del backoffice con grafica del prototipo
 import { fetchEventTypes, publicUrl, supabase } from './api.js';
 import { TAGS } from './config.js';
-import { hasTimes, languageOptions } from './lyrics.js';
+import { hasTimes, languageOptions, parseLrc } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
 import { allTags, cleanTags, escapeHtml as esc, tagKey } from './text.js';
 import JSZip from './vendor/jszip.js';
@@ -709,7 +709,9 @@ async function readFromMp3() {
     const put = (id, value, name) => { if (value) { $(id).value = value; filled.push(name); } };
     if (!$('#wT').value.trim()) put('#wT', found.title, 'titolo');
     put('#wL', found.lyrics, 'testo');
-    put('#wLrc', found.synced, 'testo sincronizzato');
+    // L'MP3 non conserva le righe vuote: se il resto è uguale, si tiene il testo già impaginato.
+    const timed = (lrc) => JSON.stringify(parseLrc(lrc ?? '').filter((line) => !line.gap));
+    if (timed(found.synced) !== timed($('#wLrc').value)) put('#wLrc', found.synced, 'testo sincronizzato');
     put('#wLang', found.language, 'lingua');
     if (found.tags?.length) { setTags(cleanTags([...formTags(), ...found.tags])); filled.push('tag'); }
     wizStatus(filled.length ? `Letti dal file: ${filled.join(', ')}. Controlla e salva.` : 'Il file MP3 non contiene altri dati.');

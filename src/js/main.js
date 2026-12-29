@@ -2,7 +2,7 @@
 import { fetchPublishedSongs, fetchPublicStats } from './api.js';
 import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './cart.js';
 import { createLyricsView } from './lyrics-view.js';
-import { markPlaying, onTime, playFromTime, playList, setupPlayer } from './player.js';
+import { markPlaying, onTime, playFromTime, playList, setupPlayer, toggleSong } from './player.js';
 import { paintLikes, setupLibrary } from './library.js';
 import { allTags, cleanTags, escapeHtml as esc } from './text.js';
 import { $, coverUrl, ICON, share, songLink } from './ui.js';
@@ -84,7 +84,7 @@ function renderCatalog() {
     <article id="c${s.id}" class="rounded-2xl bg-[var(--card)] overflow-hidden">
       <button class="play-cover relative block w-full active:scale-95 transition" data-id="${s.id}" aria-label="Riproduci ${esc(s.title)}">
         <img src="${esc(coverUrl(s))}" alt="Copertina di ${esc(s.title)}" class="w-full aspect-square object-cover">
-        <span class="absolute right-3 bottom-3 w-12 h-12 rounded-full bg-[var(--accent)] text-black flex items-center justify-center shadow-lg">${ICON.play}</span>
+        <span class="play-icon absolute right-3 bottom-3 w-12 h-12 rounded-full bg-[var(--accent)] text-black flex items-center justify-center shadow-lg">${ICON.play}</span>
       </button>
       <div class="p-4">
         <div class="flex flex-wrap gap-1">${(s.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
@@ -118,7 +118,8 @@ function renderCatalog() {
     const playBtn = e.target.closest('.play-cover');
 
     if (playBtn) {
-      playFrom(playBtn.dataset.id);
+      // Il brano in corso va in pausa e riprende, gli altri partono.
+      if (!toggleSong(playBtn.dataset.id)) playFrom(playBtn.dataset.id);
       return;
     }
 
@@ -160,8 +161,11 @@ function setupModal() {
   // Il testo della scheda segue la musica quando suona proprio quel brano.
   onTime((song, time) => lyrics.tick(song && song === openedSong ? time : -1));
 
+  // Una selezione di testo che finisce fuori dalla scheda non deve chiuderla.
+  let pressed = null;
+  $('#modal').addEventListener('pointerdown', (e) => { pressed = e.target; });
   $('#modal').addEventListener('click', (e) => {
-    if (e.target === $('#modal')) closeModal();
+    if (e.target === $('#modal') && pressed === $('#modal')) closeModal();
   });
 
   document.addEventListener('keydown', (e) => {

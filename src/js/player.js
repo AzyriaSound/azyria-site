@@ -184,6 +184,13 @@ export function toggle() {
   else audio.pause();
 }
 
+// Pausa o ripresa se il brano è quello in corso. Restituisce false per gli altri.
+export function toggleSong(id) {
+  if (currentSong()?.id !== id || audio.error) return false;
+  toggle();
+  return true;
+}
+
 function next() {
   if (qi < 0) toggle();
   else playAt(qi + 1);
@@ -238,6 +245,17 @@ function paintPlaying() {
     $(id).innerHTML = playing ? ICON.pause : ICON.play;
     $(id).setAttribute('aria-label', playing ? 'Pausa' : 'Play');
   }
+  paintCovers();
+}
+
+// Nel catalogo il brano che suona mostra il tasto pausa.
+function paintCovers() {
+  const playingId = audio && !audio.paused ? currentSong()?.id : null;
+  document.querySelectorAll('#catalog .play-cover').forEach((cover) => {
+    const { id } = cover.dataset;
+    cover.querySelector('.play-icon').innerHTML = id === playingId ? ICON.pause : ICON.play;
+    cover.setAttribute('aria-label', `${id === playingId ? 'Metti in pausa' : 'Riproduci'} ${find(id)?.title ?? ''}`.trim());
+  });
 }
 
 function paintTime() {
@@ -295,6 +313,7 @@ function paintQueue() {
 
 function changed() {
   paintSong();
+  paintCovers();
   paintQueue();
   paintTime();
   remember();
@@ -317,7 +336,10 @@ export function openNowPlaying() {
 }
 
 // Da chiamare quando il catalogo viene ridisegnato.
-export const markPlaying = () => $('#c' + CSS.escape(currentSong()?.id ?? '-'))?.classList.add('playing');
+export function markPlaying() {
+  $('#c' + CSS.escape(currentSong()?.id ?? '-'))?.classList.add('playing');
+  if (audio) paintCovers();
+}
 
 export function setupPlayer(published, visibleIds) {
   // Dati lasciati dalla vecchia richiesta di consenso, non più usati.
@@ -403,7 +425,7 @@ export function setupPlayer(published, visibleIds) {
   // Tastiera: spazio per play e pausa, frecce per spostarsi di 10 secondi.
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target.closest('input, textarea, select, button, a, summary, [contenteditable]')) return;
+    if (e.target.closest('input, textarea, select, button, [role=button], a, summary, [contenteditable]')) return;
     if (e.key === ' ') toggle();
     else if (e.key === 'ArrowRight') seekTo(audio.currentTime + 10);
     else if (e.key === 'ArrowLeft') seekTo(audio.currentTime - 10);
