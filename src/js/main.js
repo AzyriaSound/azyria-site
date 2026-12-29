@@ -2,8 +2,8 @@
 import { fetchPublishedSongs, fetchPublicStats } from './api.js';
 import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './cart.js';
 import { createLyricsView } from './lyrics-view.js';
-import { markPlaying, onTime, playFromTime, playList, setupPlayer, toggleSong } from './player.js';
-import { paintLikes, setupLibrary } from './library.js';
+import { enqueue, markPlaying, onTime, openNowPlaying, playFromTime, playList, playNext, setupPlayer, toggleSong } from './player.js';
+import { openAddTo, paintLikes, setupLibrary } from './library.js';
 import { allTags, cleanTags, escapeHtml as esc } from './text.js';
 import { $, coverUrl, ICON, share, songLink } from './ui.js';
 
@@ -24,6 +24,7 @@ async function init() {
   setupDonate();
   setupCart(allSongs);
   setupPlayAll();
+  setupFilterArrows();
   loadStats();
   openSharedSong();
 }
@@ -68,6 +69,32 @@ function renderFilters() {
       applyFilter();
     });
   });
+}
+
+// Con il mouse la fila dei tag si scorre con le frecce.
+function setupFilterArrows() {
+  const row = $('#filters');
+  const touchOnly = matchMedia('(hover: none) and (pointer: coarse)');
+  const paint = () => {
+    const [prev, next] = [$('#fPrev'), $('#fNext')];
+    // Lo spazio delle frecce si conta sempre, altrimenti comparendo e sparendo cambierebbero il risultato.
+    const room = row.parentElement.clientWidth;
+    const hidden = touchOnly.matches || row.scrollWidth <= room;
+    prev.hidden = next.hidden = hidden;
+    prev.disabled = row.scrollLeft < 2;
+    next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 2;
+  };
+  const move = (way) => row.scrollBy({
+    left: way * row.clientWidth * 0.8,
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  });
+  $('#fPrev').addEventListener('click', () => move(-1));
+  $('#fNext').addEventListener('click', () => move(1));
+  row.addEventListener('scroll', paint, { passive: true });
+  touchOnly.addEventListener('change', paint);
+  new ResizeObserver(paint).observe(row.parentElement);
+  document.fonts?.ready.then(paint);
+  paint();
 }
 
 function renderCatalog() {
@@ -147,8 +174,13 @@ function setupModal() {
   $('#mClose').addEventListener('click', closeModal);
 
   $('#mPlay').addEventListener('click', () => {
-    if (openedSong) playFrom(openedSong.id);
+    if (!openedSong) return;
+    playFrom(openedSong.id);
+    becomePlayer();
   });
+  $('#mNext').addEventListener('click', () => playNext(openedSong.id));
+  $('#mQueue').addEventListener('click', () => enqueue(openedSong.id));
+  $('#mAdd').addEventListener('click', () => openAddTo(openedSong));
 
   $('#mShare').addEventListener('click', () => share(`${openedSong.title} · ${openedSong.artist}`, songLink(openedSong)));
 
@@ -169,7 +201,8 @@ function setupModal() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeModal();
+    // Con una finestra aperta sopra la scheda, Esc chiude solo quella.
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeModal();
   });
 }
 
@@ -194,6 +227,19 @@ function openModal(id) {
 
   $('#modal').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
+}
+
+// La scheda si trasforma nel player: dove il browser lo permette, la copertina si sposta al suo posto.
+function becomePlayer() {
+  const swap = () => { closeModal(); openNowPlaying(); };
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    swap();
+    return;
+  }
+  document.documentElement.classList.add('morph');
+  const transition = document.startViewTransition(swap);
+  transition.ready.catch(() => {}); // senza animazione il cambio avviene comunque
+  transition.finished.finally(() => document.documentElement.classList.remove('morph'));
 }
 
 // Link condiviso: /brano/nome-del-brano apre la scheda (i primi link erano /?brano=...).

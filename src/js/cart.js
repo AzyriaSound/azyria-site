@@ -1,6 +1,7 @@
 // cart.js — carrello: resta nel browser finché non si paga
 import { supabase } from './api.js';
 import { PRICES } from './config.js';
+import { downloadOwned, isOwned, setupOwned } from './owned.js';
 
 const KEY = 'azyria_cart';
 const MAX_ITEMS = 20; // come nel server
@@ -34,6 +35,11 @@ function save(next) {
 
 export function addToCart(kind, songId = null) {
   if (inCart(kind, songId)) return;
+  if (isOwned(kind, songId)) {
+    openCart();
+    say(`Hai già acquistato ${nameOf({ kind, songId })}: puoi scaricarlo dal catalogo.`);
+    return;
+  }
   if (items.length >= MAX_ITEMS) {
     openCart();
     say(`Il carrello è pieno: massimo ${MAX_ITEMS} prodotti per volta.`);
@@ -72,7 +78,7 @@ function suggestions() {
     { kind: 'canzone', songId: null },
     ...songs.filter((s) => !picked.has(s.id)).slice(0, 3).map((s) => ({ kind: 'download', songId: s.id })),
   ];
-  return list.filter((i) => !inCart(i.kind, i.songId));
+  return list.filter((i) => !inCart(i.kind, i.songId) && !isOwned(i.kind, i.songId));
 }
 
 function row(item, action, onClick) {
@@ -112,18 +118,25 @@ function render() {
   $('#cartMore').replaceChildren(...extra.map((i) => row(i, 'Aggiungi', () => addToCart(i.kind, i.songId))));
   $('#cartMoreBox').hidden = !extra.length;
 
-  // I pulsanti del catalogo mostrano se il prodotto è già nel carrello.
+  // I pulsanti del catalogo mostrano se il prodotto è già acquistato o nel carrello.
   document.querySelectorAll('[data-cart]').forEach(paintButton);
 }
 
 function paintButton(button) {
   const { cart: kind, id } = button.dataset;
+  const owned = isOwned(kind, id);
+  button.classList.toggle('owned', owned);
+  if (owned) {
+    button.textContent = kind === 'strumentale' ? '✓ Strumentale già tua · Scarica' : '✓ Già tuo · Scarica';
+    return;
+  }
   const added = inCart(kind, id || null);
   const what = kind === 'strumentale' ? 'Strumentale' : 'Aggiungi al carrello';
   button.textContent = added ? '✓ Nel carrello' : `${what} · ${euro(PRICES[kind])}`;
 }
 
 // HTML di un pulsante "aggiungi", da usare nelle schede dei brani. Un secondo tocco apre il carrello.
+// Se il prodotto è già acquistato, il pulsante lo scarica.
 export const cartButton = (kind, songId, className) =>
   `<button type="button" data-cart="${kind}" data-id="${songId}" class="${className}"></button>`;
 
@@ -175,6 +188,11 @@ export function setupCart(published) {
     return !!song && (i.kind !== 'strumentale' || !!song.instrumental_path);
   }));
 
+  // Ciò che risulta già acquistato non si paga due volte.
+  const dropOwned = () => save(items.filter((i) => !isOwned(i.kind, i.songId)));
+  dropOwned();
+  setupOwned(dropOwned);
+
   $('#cartOpen').addEventListener('click', openCart);
   $('#cartClose').addEventListener('click', () => $('#cart').close());
   $('#cart').addEventListener('click', (e) => { if (e.target === $('#cart')) $('#cart').close(); });
@@ -184,7 +202,8 @@ export function setupCart(published) {
     const button = e.target.closest('[data-cart]');
     if (!button) return;
     const { cart: kind, id } = button.dataset;
-    if (inCart(kind, id || null)) openCart();
+    if (isOwned(kind, id)) downloadOwned(kind, id);
+    else if (inCart(kind, id || null)) openCart();
     else addToCart(kind, id || null);
   });
 

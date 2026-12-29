@@ -40,7 +40,10 @@
       </button>
     </div>
     <div class="flex items-center gap-2 mt-4">
-      <div id="filters" class="flex gap-2 overflow-x-auto noscroll pb-1 flex-1" role="group" aria-label="Filtra per tag"></div>
+      <!-- Le frecce compaiono solo con il mouse e solo se i tag non ci stanno tutti: con il dito si scorre. -->
+      <button id="fPrev" type="button" hidden aria-label="Tag precedenti" class="shrink-0 w-9 h-9 rounded-full bg-[var(--card2)] text-lg leading-none active:scale-90 transition disabled:opacity-30">‹</button>
+      <div id="filters" class="flex gap-2 overflow-x-auto noscroll py-1 flex-1 min-w-0" role="group" aria-label="Filtra per tag"></div>
+      <button id="fNext" type="button" hidden aria-label="Altri tag" class="shrink-0 w-9 h-9 rounded-full bg-[var(--card2)] text-lg leading-none active:scale-90 transition disabled:opacity-30">›</button>
     </div>
     <div id="catalog" class="grid gap-4 md:grid-cols-2 mt-4"></div>
     <p id="empty" class="hidden text-zinc-500 text-center py-10">Nessun brano corrisponde ai filtri selezionati.</p>
@@ -160,6 +163,11 @@
       <button id="mLike" type="button" data-like="" class="p-2 text-[var(--accent)] active:scale-90 transition"></button>
       <button id="mShare" type="button" class="chip active:scale-95">Condividi</button>
     </div>
+    <div class="flex flex-wrap justify-center gap-2 mt-2">
+      <button id="mNext" type="button" class="chip active:scale-95">Riproduci dopo</button>
+      <button id="mQueue" type="button" class="chip active:scale-95">Aggiungi alla coda</button>
+      <button id="mAdd" type="button" class="chip active:scale-95">Aggiungi a una playlist</button>
+    </div>
     <div class="mt-5 rounded-2xl p-4 border border-violet-500/40 bg-violet-500/10">
       <h4 class="font-bold text-violet-300">Storytelling &amp; Ispirazione</h4><p id="mStory" class="text-sm text-zinc-200 mt-2 leading-relaxed whitespace-pre-wrap"></p>
     </div>
@@ -176,7 +184,7 @@
     <div id="nMain">
     <img id="nCover" alt="" class="w-full max-w-[min(260px,32vh)] aspect-square object-cover rounded-2xl mx-auto mt-3 shadow-xl bg-zinc-800">
     <div class="flex items-center gap-1 mt-4">
-      <div class="min-w-0 flex-1"><p id="nTitle" class="text-xl font-extrabold break-words"></p><p id="nTags" class="text-sm text-zinc-400 line-clamp-2"></p></div>
+      <div class="min-w-0 flex-1"><p id="nTitle" class="text-xl font-extrabold break-words"></p><p id="nArtist" class="text-sm text-zinc-400"></p></div>
       <button type="button" data-like="" class="shrink-0 p-2 text-[var(--accent)] active:scale-90 transition"></button>
       <button type="button" data-menu="" aria-label="Altre azioni" class="shrink-0 p-2 text-zinc-300 active:scale-90 transition"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></button>
     </div>
@@ -197,6 +205,10 @@
       <label class="flex items-center gap-2 shrink-0">Velocità
         <select id="nSpeed" class="bg-[var(--card2)] text-white rounded-lg p-2"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option></select>
       </label>
+    </div>
+    <div id="nTags" class="flex flex-wrap gap-1 mt-5"></div>
+    <div id="nStoryBox" class="mt-4 rounded-2xl p-4 border border-violet-500/40 bg-violet-500/10">
+      <h3 class="font-bold text-violet-300">Storytelling &amp; Ispirazione</h3><p id="nStory" class="text-sm text-zinc-200 mt-2 leading-relaxed whitespace-pre-wrap break-words"></p>
     </div>
     <div class="flex items-center justify-between mt-6"><h3 class="font-bold">Prossimi in coda</h3><button id="nClear" type="button" class="chip active:scale-95">Svuota</button></div>
     <ul id="nQueue" class="mt-1"></ul>

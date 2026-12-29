@@ -1,7 +1,7 @@
 // player.js — riproduzione, coda, casuale, ripetizione e schermata "In riproduzione"
 import { publicUrl, supabase } from './api.js';
 import { createLyricsView } from './lyrics-view.js';
-import { $, coverUrl, fmt, ICON, iconButton, readStore, setupDialog, show, songRow, toast, writeStore } from './ui.js';
+import { $, coverUrl, el, fmt, ICON, iconButton, readStore, setupDialog, show, songRow, toast, writeStore } from './ui.js';
 
 const STORE = 'azyria_player';
 const MIN_LISTEN_SECONDS = 30;
@@ -276,7 +276,11 @@ function paintSong() {
   $('#nBody').hidden = !song;
   if (!song) return;
   $('#pTitle').textContent = $('#nTitle').textContent = song.title;
-  $('#pSub').textContent = $('#nTags').textContent = [song.artist, ...(song.tags || [])].join(' · ');
+  $('#pSub').textContent = [song.artist, ...(song.tags || [])].join(' · ');
+  $('#nArtist').textContent = `di ${song.artist}`;
+  $('#nTags').replaceChildren(...(song.tags || []).map((tag) => el('span', 'tag', tag)));
+  $('#nStory').textContent = song.story ?? '';
+  $('#nStoryBox').hidden = !song.story;
   lyrics.show(song);
   $('#pCover').src = $('#nCover').src = coverUrl(song);
   document.querySelectorAll('#catalog article').forEach((card) =>
