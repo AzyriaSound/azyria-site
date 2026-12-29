@@ -47,6 +47,26 @@ function sortLyrics(found, text) {
   else found.lyrics ||= text.trim();
 }
 
+// Il campo SYLT ("Testo sincronizzato") non prevede righe vuote: le strofe si ritrovano
+// confrontando le righe con quelle del testo normale, che le conserva.
+function withParagraphs(lines, lyrics) {
+  const key = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const rows = [];
+  let gap = false;
+  for (const { text } of songLines({ lyrics })) {
+    if (text) rows.push({ key: key(text), gap });
+    gap = !text;
+  }
+  let next = 0;
+  return toLrc(lines).split('\n').map((row, i) => {
+    // Si cerca poco avanti: più in là la stessa riga sarebbe un altro ritornello.
+    const step = lines[i].text ? rows.slice(next, next + 8).findIndex((r) => r.key === key(lines[i].text)) : -1;
+    if (step < 0) return row;
+    next += step + 1;
+    return rows[next - 1].gap && i > 0 ? `\n${row}` : row;
+  }).join('\n');
+}
+
 export function readMp3(buffer) {
   const { v2 = {}, title } = parse(buffer).tags;
   const found = { title: (v2.TIT2 || title || '').trim() };
@@ -55,7 +75,8 @@ export function readMp3(buffer) {
   // format 2: i tempi sono in millisecondi, l'unico caso convertibile
   const sylt = (v2.SYLT ?? []).find((frame) => frame.format === 2 && frame.data?.length);
   if (sylt) {
-    found.synced ||= toLrc(sylt.data.map(({ time, line }) => ({ time: time / 1000, text: line.trim() })));
+    const lines = sylt.data.map(({ time, line }) => ({ time: time / 1000, text: line.trim() }));
+    found.synced ||= withParagraphs(lines, found.lyrics);
   }
 
   // La lingua dichiarata accanto al testo non conta: Suno scrive "eng" anche per i brani italiani.
