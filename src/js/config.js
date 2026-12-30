@@ -9,9 +9,9 @@ export const TURNSTILE_SITE_KEY = '';
 
 // Google Drive nel backoffice: ID client OAuth e chiave API. Sono codici pubblici per natura, limitati
 // a questo sito dalla console Google; il "client secret" non serve e non va mai messo qui.
-// Finché sono vuoti il pulsante spiega che manca il collegamento.
-export const GOOGLE_CLIENT_ID = '';
-export const GOOGLE_API_KEY = '';
+// Se sono vuoti il pulsante spiega che manca il collegamento.
+export const GOOGLE_CLIENT_ID = '419598163921-9ne0718vhunn3qkqribvjt495fdumi5v.apps.googleusercontent.com';
+export const GOOGLE_API_KEY = 'AIzaSyDdgGhZjks2vUSrAJH2_zYMgSs_MC5wErE';
 
 // Prezzi mostrati nel carrello, in euro. L'importo incassato è quello impostato su Stripe:
 // se cambia là, va aggiornato anche qui.
