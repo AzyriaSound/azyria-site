@@ -3,6 +3,7 @@
 // Tutto il resto del sito è servito da Cloudflare senza passare da questo codice.
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../src/js/config.js';
 import { LANGUAGES, languageName, songLines } from '../src/js/lyrics.js';
+import { tagLabels } from '../src/js/tags.js';
 import { escapeHtml as escape } from '../src/js/text.js';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -23,7 +24,7 @@ const shorten = (text, max) => text.length > max ? `${text.slice(0, max - 1).tri
 
 function describe(song) {
   const time = song.duration_s && `${Math.floor(song.duration_s / 60)}:${String(song.duration_s % 60).padStart(2, '0')}`;
-  const facts = [...(song.tags ?? []), time].filter(Boolean).join(' · ');
+  const facts = [...tagLabels(song.tags), time].filter(Boolean).join(' · ');
   const story = (song.story ?? '').replace(/\s+/g, ' ').trim();
   return shorten([facts, story].filter(Boolean).join(' — ') || 'Ascolta il brano su Note Sintetiche.', 200);
 }

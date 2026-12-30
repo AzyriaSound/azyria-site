@@ -16,12 +16,3 @@ export const GOOGLE_API_KEY = 'AIzaSyDdgGhZjks2vUSrAJH2_zYMgSs_MC5wErE';
 // Prezzi mostrati nel carrello, in euro. L'importo incassato è quello impostato su Stripe:
 // se cambia là, va aggiornato anche qui.
 export const PRICES = { download: 1, strumentale: 1, canzone: 5 };
-
-// Tag suggeriti nel backoffice. I filtri del sito nascono dai tag dei brani pubblicati.
-export const TAGS = [
-  'Ayahuasca',
-  'Mystic',
-  'Italian Sounding',
-  'Ambient',
-  'Elettronica',
-];

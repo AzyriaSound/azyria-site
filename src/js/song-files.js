@@ -1,23 +1,23 @@
 // song-files.js — legge i dati di un brano da MP3, .json e .lrc e li riscrive nell'MP3
 import MP3Tag from './vendor/mp3tag.js';
 import { hasTimes, languageName, LANGUAGES, parseLrc, songLines, toLrc } from './lyrics.js';
-import { cleanTags } from './text.js';
+import { cleanTags, languageFromTags } from './tags.js';
 
 // Nei tag MP3 le lingue hanno tre lettere, sul sito due.
 const ISO3 = {
-  af: 'afr', am: 'amh', ar: 'ara', az: 'aze', be: 'bel', bg: 'bul', bn: 'ben', bs: 'bos', ca: 'cat', cs: 'ces',
+  af: 'afr', am: 'amh', ar: 'ara', az: 'aze', be: 'bel', bg: 'bul', bn: 'ben', bo: 'bod', bs: 'bos', ca: 'cat', cs: 'ces',
   cy: 'cym', da: 'dan', de: 'deu', el: 'ell', en: 'eng', eo: 'epo', es: 'spa', et: 'est', eu: 'eus', fa: 'fas',
   fi: 'fin', fr: 'fra', ga: 'gle', gl: 'glg', gu: 'guj', he: 'heb', hi: 'hin', hr: 'hrv', hu: 'hun', hy: 'hye',
   id: 'ind', is: 'isl', it: 'ita', ja: 'jpn', ka: 'kat', kk: 'kaz', km: 'khm', kn: 'kan', ko: 'kor', la: 'lat',
   lt: 'lit', lv: 'lav', mk: 'mkd', ml: 'mal', mn: 'mon', mr: 'mar', ms: 'msa', mt: 'mlt', my: 'mya', ne: 'nep',
-  nl: 'nld', no: 'nor', pa: 'pan', pl: 'pol', pt: 'por', qu: 'que', ro: 'ron', ru: 'rus', sc: 'srd', si: 'sin',
+  nl: 'nld', no: 'nor', pa: 'pan', pl: 'pol', pt: 'por', qu: 'que', ro: 'ron', ru: 'rus', sa: 'san', sc: 'srd', si: 'sin',
   sk: 'slk', sl: 'slv', sq: 'sqi', sr: 'srp', sv: 'swe', sw: 'swa', ta: 'tam', te: 'tel', th: 'tha', tr: 'tur',
   uk: 'ukr', ur: 'urd', uz: 'uzb', vi: 'vie', yo: 'yor', zh: 'zho', zu: 'zul', 'zh-TW': 'zho',
 };
 // Al ritorno valgono anche i vecchi codici di alcune lingue.
 const ISO2 = {
   ...Object.fromEntries(Object.entries(ISO3).map(([two, three]) => [three, two])), zho: 'zh', chi: 'zh', alb: 'sq', arm: 'hy', baq: 'eu',
-  bur: 'my', cze: 'cs', dut: 'nl', fre: 'fr', geo: 'ka', ger: 'de', gre: 'el', ice: 'is', mac: 'mk', may: 'ms', per: 'fa', rum: 'ro', slo: 'sk', wel: 'cy',
+  bur: 'my', cze: 'cs', dut: 'nl', fre: 'fr', geo: 'ka', ger: 'de', gre: 'el', ice: 'is', mac: 'mk', may: 'ms', per: 'fa', rum: 'ro', slo: 'sk', tib: 'bo', wel: 'cy',
 };
 
 function readLanguage(value) {
@@ -84,6 +84,7 @@ export function readMp3(buffer) {
 
   const custom = v2.TXXX ?? [];
   found.tags = cleanTags(v2[DESCRIPTION]?.trim() || custom.find((f) => CUSTOM_DESCRIPTION.test(f.description))?.text || '');
+  found.language ??= languageFromTags(found.tags);
   found.story = custom.find((f) => f.description === STORY)?.text.trim();
 
   const picture = v2.APIC?.[0];
@@ -105,6 +106,7 @@ export function readJson(text) {
   }
   found.language = readLanguage(pick('lingua', 'language', 'lang'));
   found.tags = cleanTags(pick('descrizione', 'description', 'tags', 'tag'));
+  found.language ??= languageFromTags(found.tags);
   found.story = String(pick('storia', 'story') ?? '').trim();
   return found;
 }

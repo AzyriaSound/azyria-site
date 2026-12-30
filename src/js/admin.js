@@ -1,10 +1,10 @@
 // admin.js — logica del backoffice con grafica del prototipo
 import { fetchEventTypes, publicUrl, supabase } from './api.js';
-import { TAGS } from './config.js';
 import { hasTimes, languageOptions, parseLrc } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
-import { allTags, cleanTags, escapeHtml as esc, tagKey } from './text.js';
-import { coverUrl, fmt, ICON } from './ui.js';
+import { allTags, categoryOf, CATEGORIES, cleanTags, mainTag, OTHER, songTags, tagKey, tagLabel } from './tags.js';
+import { escapeHtml as esc } from './text.js';
+import { coverUrl, el, fmt, ICON } from './ui.js';
 import { driveReady, loadDrive, pickFromDrive } from './drive.js';
 import JSZip from './vendor/jszip.js';
 
@@ -274,12 +274,18 @@ async function importSong(group, status) {
     await uploadTo('limbo', coverPath, await lightCover(image));
   }
 
+  // Senza testo e con il tag Strumentale, il brano nasce già come strumentale.
+  const kind = {
+    is_instrumental: !details.lyrics && !details.synced && !!details.tags?.includes('Strumentale'),
+    language: details.language ?? null,
+  };
+  if (kind.is_instrumental) kind.language = null;
   const { data, error } = await supabase.from('songs').insert({
     slug,
+    ...kind,
     title: details.title,
     status: 'limbo',
-    tags: cleanTags(details.tags, allTags(songs)),
-    language: details.language ?? null,
+    tags: songTags({ ...kind, tags: details.tags }, allTags(songs)),
     lyrics: details.lyrics ?? null,
     synced_lyrics: details.synced ?? null,
     story: details.story ?? null,
@@ -372,6 +378,9 @@ async function loadSongs() {
   paintPreview();
 }
 
+// Il tag della lingua si aggiunge da solo: non basta a descrivere il brano.
+const hasOwnTags = (song) => (song.tags ?? []).some((tag) => tag !== mainTag(song));
+
 // Ciò che manca si vede già dall'elenco.
 function missing(song) {
   const sung = !song.is_instrumental;
@@ -379,7 +388,7 @@ function missing(song) {
     sung && !song.lyrics && !song.synced_lyrics && 'testo',
     sung && !hasTimes(song.synced_lyrics) && 'testo sincronizzato',
     sung && !song.language && 'lingua',
-    !song.tags?.length && 'tag',
+    !hasOwnTags(song) && 'tag',
     !song.cover_path && 'copertina',
   ].filter(Boolean);
 }
@@ -608,12 +617,12 @@ async function replaceMaster(song, file, status) {
 
   const values = { duration_s: stream.duration };
   if (!song.story && found.story) values.story = found.story;
-  if (!song.tags?.length && found.tags?.length) values.tags = cleanTags(found.tags, allTags(songs));
   if (!song.is_instrumental) {
     if (!song.language && found.language) values.language = found.language;
     if (!song.lyrics && found.lyrics) values.lyrics = found.lyrics;
     if (!hasTimes(song.synced_lyrics) && found.synced) values.synced_lyrics = found.synced;
   }
+  values.tags = songTags({ ...song, ...values, tags: hasOwnTags(song) ? song.tags : found.tags }, allTags(songs));
 
   // Nomi nuovi: finché il brano non è aggiornato restano in uso i file di prima, e nessuna memoria
   // del browser può far sentire ancora quelli.
@@ -869,7 +878,10 @@ function openWiz(songId) {
       .then((url) => { if (wizItem === item && !wizCover) $('#wImg').src = url; })
       .catch((err) => console.warn('Copertina non disponibile:', err));
   }
-  setTags(item.tags || []);
+  for (const box of $('#wCats').children) box.open = false;
+  paintOtherTags();
+  lastMain = mainTag(formKind());
+  setTags(songTags(item, allTags(songs)));
 
   $('#wiz').classList.remove('hidden');
   $('#wForm').scrollTop = 0;
@@ -879,6 +891,7 @@ function openWiz(songId) {
 // Per un brano strumentale i campi dei testi non servono.
 function paintKind() {
   $('#wTexts').hidden = $('#wInstr').checked;
+  followMain();
 }
 
 function closeWiz() {
@@ -888,29 +901,79 @@ function closeWiz() {
   document.body.style.overflow = '';
 }
 
-const formTags = () => cleanTags($('#wTags').value, [...allTags(songs), ...TAGS]);
+// I tag in elenco si scelgono con i pulsanti della loro categoria, gli altri si scrivono in #wTags.
+let picked = new Set();
+let lastMain = null; // tag della lingua, o "Strumentale": segue i campi della scheda
+
+const formKind = () => ({ is_instrumental: $('#wInstr').checked, language: $('#wLang').value });
+const formTags = () => songTags({ ...formKind(), tags: [...picked, ...cleanTags($('#wTags').value)] }, allTags(songs));
 
 function setTags(tags) {
-  $('#wTags').value = tags.join(', ');
-  paintTagChips();
+  picked = new Set(tags.filter((tag) => categoryOf(tag) !== OTHER));
+  $('#wTags').value = tags.filter((tag) => categoryOf(tag) === OTHER).join(', ');
+  paintTags();
 }
 
-// Sotto al campo, i tag già usati o suggeriti: un tocco li aggiunge o li toglie.
-function paintTagChips() {
-  const chosen = new Set(formTags().map(tagKey));
-  $('#wTagChips').replaceChildren(...cleanTags([...allTags(songs), ...TAGS]).map((tag) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'chip';
-    chip.textContent = tag;
-    chip.setAttribute('aria-pressed', chosen.has(tagKey(tag)));
-    chip.addEventListener('click', () => {
-      const tags = formTags();
-      setTags(chosen.has(tagKey(tag)) ? tags.filter((t) => tagKey(t) !== tagKey(tag)) : [...tags, tag]);
-    });
-    return chip;
-  }));
+// Cambiando lingua il tag di quella precedente se ne va.
+function followMain() {
+  const main = mainTag(formKind());
+  if (main !== lastMain) picked.delete(lastMain);
+  lastMain = main;
+  paintTags();
 }
+
+function tagChip(tag) {
+  const chip = el('button', 'chip disabled:opacity-70 disabled:cursor-default', tagLabel(tag));
+  chip.type = 'button';
+  chip.dataset.tag = tag;
+  return chip;
+}
+
+function categoryBox(name, groups) {
+  const box = el('details', 'rounded-xl border border-zinc-700 mt-2');
+  box.dataset.category = name;
+  const summary = el('summary', 'cursor-pointer px-3 py-2 text-sm font-bold');
+  summary.append(name, el('span', 'chosen font-normal text-[var(--accent)]'));
+  box.append(summary);
+  for (const [title, tags] of groups) {
+    if (title) box.append(el('p', 'px-3 text-xs text-zinc-400', title));
+    const row = el('div', 'flex flex-wrap gap-2 px-3 pt-1 pb-3');
+    row.append(...tags.map(tagChip));
+    box.append(row);
+  }
+  return box;
+}
+
+$('#wCats').append(...CATEGORIES.map(({ name, tags, groups }) =>
+  categoryBox(name, groups ? Object.entries(groups) : [['', tags]])));
+
+// Sotto al campo libero, i tag fuori elenco già usati da qualche brano.
+function paintOtherTags() {
+  const others = allTags(songs).filter((tag) => categoryOf(tag) === OTHER);
+  $('#wTagChips').replaceChildren(...others.map(tagChip));
+}
+
+function paintTags() {
+  const chosen = formTags();
+  for (const chip of $('#wTagBox').querySelectorAll('[data-tag]')) {
+    const { tag } = chip.dataset;
+    chip.setAttribute('aria-pressed', chosen.includes(tag));
+    // Questi due si cambiano dalla lingua del testo e dalla scelta "Con testo / Strumentale".
+    chip.disabled = tag === lastMain || tag === 'Strumentale';
+    chip.title = chip.disabled ? 'Segue la scelta fatta qui sopra' : '';
+  }
+  for (const box of $('#wCats').children) {
+    const names = chosen.filter((tag) => categoryOf(tag) === box.dataset.category).map(tagLabel);
+    box.querySelector('.chosen').textContent = names.length ? ` · ${names.join(', ')}` : '';
+  }
+}
+
+$('#wTagBox').addEventListener('click', (e) => {
+  const tag = e.target.closest('[data-tag]')?.dataset.tag;
+  if (!tag) return;
+  const tags = formTags();
+  setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag]);
+});
 
 async function pickCover(file) {
   if (!file) return;
@@ -964,8 +1027,9 @@ async function readFromMp3() {
       if (timed(found.synced) !== timed($('#wLrc').value)) put('#wLrc', found.synced, 'testo sincronizzato');
       put('#wLang', found.language, 'lingua');
     }
+    followMain();
     put('#wS', found.story, 'storia');
-    if (found.tags?.length) { setTags(cleanTags([...formTags(), ...found.tags])); filled.push('tag'); }
+    if (found.tags?.length) { setTags(songTags({ ...formKind(), tags: [...formTags(), ...found.tags] }, allTags(songs))); filled.push('tag'); }
     wizStatus(filled.length ? `Letti dal file: ${filled.join(', ')}. Controlla e salva.` : 'Il file MP3 non contiene altri dati.');
   } catch (err) {
     console.error(err);
@@ -1073,7 +1137,7 @@ async function submitWiz(e) {
   if (!item) return;
   const publishing = e.submitter === $('#wPublish');
   try {
-    if (publishing && !formTags().length) throw new Error('Aggiungi almeno un tag.');
+    if (publishing && !hasOwnTags({ ...formKind(), tags: formTags() })) throw new Error('Aggiungi almeno un tag.');
     if ($('#wInstr').checked && (item.lyrics || item.synced_lyrics)
       && !confirm('Come brano strumentale perderà il testo e il testo sincronizzato già salvati, anche nel file MP3. Continuare?')) return;
     $('#wFields').disabled = true;
@@ -1098,7 +1162,10 @@ $('#wForm').addEventListener('submit', submitWiz);
 $('#wClose').addEventListener('click', closeWiz);
 $('#wRead').addEventListener('click', readFromMp3);
 for (const id of ['#wSung', '#wInstr']) $(id).addEventListener('change', paintKind);
-$('#wTags').addEventListener('input', paintTagChips);
+$('#wLang').addEventListener('change', followMain);
+$('#wTags').addEventListener('input', paintTags);
+// Un tag dell'elenco scritto a mano passa nella sua categoria.
+$('#wTags').addEventListener('change', () => setTags(formTags()));
 $('#wCov').addEventListener('change', (e) => pickCover(e.target.files[0]));
 $('#wLrcFile').addEventListener('change', (e) => pickLrc(e.target.files[0]));
 $('#wiz').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeWiz(); });

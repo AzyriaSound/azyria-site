@@ -39,11 +39,15 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Play All
       </button>
     </div>
+    <div id="filterBox">
     <div class="flex items-center gap-2 mt-4">
-      <!-- Le frecce compaiono solo con il mouse e solo se i tag non ci stanno tutti: con il dito si scorre. -->
-      <button id="fPrev" type="button" hidden aria-label="Tag precedenti" class="shrink-0 w-9 h-9 rounded-full bg-[var(--card2)] text-lg leading-none active:scale-90 transition disabled:opacity-30">‹</button>
-      <div id="filters" class="flex gap-2 overflow-x-auto noscroll py-1 flex-1 min-w-0" role="group" aria-label="Filtra per tag"></div>
-      <button id="fNext" type="button" hidden aria-label="Altri tag" class="shrink-0 w-9 h-9 rounded-full bg-[var(--card2)] text-lg leading-none active:scale-90 transition disabled:opacity-30">›</button>
+      <!-- Le frecce compaiono solo con il mouse e solo se le categorie non ci stanno tutte: con il dito si scorre. -->
+      <button id="fPrev" type="button" hidden aria-label="Categorie precedenti" class="shrink-0 w-9 h-9 rounded-full bg-[var(--card2)] text-lg leading-none active:scale-90 transition disabled:opacity-30">‹</button>
+      <div id="filters" class="flex gap-2 overflow-x-auto noscroll py-1 flex-1 min-w-0" role="group" aria-label="Categorie dei filtri"></div>
+      <button id="fNext" type="button" hidden aria-label="Altre categorie" class="shrink-0 w-9 h-9 rounded-full bg-[var(--card2)] text-lg leading-none active:scale-90 transition disabled:opacity-30">›</button>
+    </div>
+    <div id="filterTags" hidden class="flex flex-wrap gap-2 mt-2 p-3 rounded-2xl bg-[var(--card)] max-h-64 overflow-y-auto" role="group"></div>
+    <div id="filterActive" hidden class="flex flex-wrap items-center gap-2 mt-3" role="group" aria-label="Filtri attivi"></div>
     </div>
     <div id="catalog" class="grid gap-4 md:grid-cols-2 mt-4"></div>
     <p id="empty" class="hidden text-zinc-500 text-center py-10">Nessun brano corrisponde ai filtri selezionati.</p>
