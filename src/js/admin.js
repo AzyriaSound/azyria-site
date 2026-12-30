@@ -698,24 +698,9 @@ for (const id of ['#limbo', '#published']) {
     if (button?.matches('.wiz-btn')) openWiz(button.dataset.id);
     if (button?.matches('.preview-btn')) togglePreview(button.dataset.id);
     if (button?.matches('.files-btn')) openFiles(button.dataset.id);
-    if (button?.matches('.limbo-btn')) backToLimbo(button);
+    if (button?.matches('.limbo-btn')) askLimbo(button.dataset.id);
     if (button?.matches('.del-btn')) askDelete(button.dataset.id);
   });
-}
-
-// Toglie un brano dal catalogo senza eliminarlo: si può correggere e pubblicare di nuovo.
-async function backToLimbo(button) {
-  const song = songs.find((s) => s.id === button.dataset.id);
-  if (!song || !confirm(`Riportare "${song.title}" nel Limbo? Sparirà dal sito finché non lo pubblichi di nuovo. Chi lo ha comprato potrà ancora scaricarlo.`)) return;
-  button.disabled = true;
-  try {
-    const { clean } = await callPublish({ songId: song.id, publish: false });
-    if (playing?.id === song.id) closePlayer();
-    toast(`"${song.title}" è di nuovo nel Limbo.` + (clean ? '' : ' Un file però è rimasto pubblico: riprova più tardi.'));
-  } catch (err) {
-    toast('Errore: ' + err.message);
-  }
-  loadSongs();
 }
 
 // --- Versioni strumentali ---
@@ -840,9 +825,67 @@ $('#types').addEventListener('submit', async (e) => {
     : error.code === '23505' ? 'La stessa voce compare due volte.' : 'Errore: ' + error.message;
 });
 
-// --- Cancellazione di un brano ---
+// --- Conferma per eliminare un brano o riportarlo nel Limbo ---
 const delDialog = $('#del');
-let delItem = null;
+let asking = null; // operazione da confermare: { title, again, button, run }
+
+// Due conferme: la prima spiega che cosa succede, la seconda chiede di nuovo prima di farlo.
+function ask(request) {
+  asking = { ...request, sure: false };
+  $('#dTitle').textContent = request.title;
+  $('#dText').textContent = request.text;
+  $('#dConfirm').textContent = request.button;
+  $('#dStatus').textContent = '';
+  delDialog.showModal();
+}
+
+async function confirmAsked() {
+  const buttons = [$('#dConfirm'), $('#dCancel')];
+  if (!asking.sure) {
+    asking.sure = true;
+    $('#dTitle').textContent = 'Conferma di nuovo';
+    $('#dText').textContent = asking.again;
+    $('#dConfirm').textContent = `Sì, ${asking.button[0].toLowerCase()}${asking.button.slice(1)}`;
+    // Una pausa breve: un doppio clic non deve valere come due conferme.
+    $('#dConfirm').disabled = true;
+    setTimeout(() => { $('#dConfirm').disabled = false; }, 800);
+    $('#dCancel').focus();
+    return;
+  }
+  buttons.forEach((b) => { b.disabled = true; });
+  $('#dStatus').textContent = '';
+  try {
+    const message = await asking.run();
+    delDialog.close();
+    toast(message);
+  } catch (err) {
+    $('#dStatus').textContent = err.message;
+  }
+  buttons.forEach((b) => { b.disabled = false; });
+  loadSongs();
+}
+
+$('#dConfirm').addEventListener('click', confirmAsked);
+$('#dCancel').addEventListener('click', () => delDialog.close());
+// Esc non chiude mentre l'operazione è in corso.
+delDialog.addEventListener('cancel', (e) => { if ($('#dCancel').disabled) e.preventDefault(); });
+
+// Toglie un brano dal catalogo senza eliminarlo: si può correggere e pubblicare di nuovo.
+function askLimbo(id) {
+  const song = songs.find((s) => s.id === id);
+  if (!song) return;
+  ask({
+    title: `Riportare "${song.title}" nel Limbo?`,
+    text: 'Il brano sparirà dal sito e non sarà più in vendita finché non lo pubblichi di nuovo. Chi lo ha comprato potrà ancora scaricarlo.',
+    again: `Vuoi davvero togliere "${song.title}" dal sito e riportarlo nel Limbo?`,
+    button: 'Riporta nel Limbo',
+    run: async () => {
+      const { clean } = await callFunction('publish-song', { songId: id, publish: false });
+      if (playing?.id === id) closePlayer();
+      return `"${song.title}" è di nuovo nel Limbo.` + (clean ? '' : ' Un file però è rimasto pubblico: riprova più tardi.');
+    },
+  });
+}
 
 async function askDelete(id) {
   const song = songs.find((s) => s.id === id);
@@ -854,42 +897,23 @@ async function askDelete(id) {
     toast('Errore: ' + error.message);
     return;
   }
-  delItem = song;
-  $('#dTitle').textContent = `Eliminare "${song.title}"?`;
-  $('#dText').textContent = count
-    ? 'Questo brano è già stato acquistato: sparirà dal sito e non sarà più in vendita, ma chi lo ha comprato potrà ancora scaricarlo. Non potrai rimetterlo online da qui.'
-    : song.status === 'limbo'
-      ? 'Il brano e i suoi file saranno cancellati per sempre.'
-      : 'Il brano sparirà dal sito. I suoi file, compresa la versione strumentale, e i suoi ascolti saranno cancellati per sempre.';
-  $('#dConfirm').textContent = count ? 'Togli dal sito' : 'Elimina per sempre';
-  $('#dStatus').textContent = '';
-  delDialog.showModal();
+  ask({
+    title: `Eliminare "${song.title}"?`,
+    text: count
+      ? 'Questo brano è già stato acquistato: sparirà dal sito e non sarà più in vendita, ma chi lo ha comprato potrà ancora scaricarlo. Non potrai rimetterlo online da qui.'
+      : song.status === 'limbo'
+        ? 'Il brano e i suoi file saranno cancellati per sempre.'
+        : 'Il brano sparirà dal sito. I suoi file, compresa la versione strumentale, e i suoi ascolti saranno cancellati per sempre.',
+    again: `Vuoi davvero ${count ? 'togliere' : 'eliminare'} "${song.title}"? Non si può annullare.`,
+    button: count ? 'Togli dal sito' : 'Elimina per sempre',
+    run: async () => {
+      const { kept, clean } = await callFunction('delete-song', { songId: id });
+      if (playing?.id === id) closePlayer();
+      return (kept ? `"${song.title}" tolto dal sito. Il file resta per chi lo ha comprato o lo sta pagando.` : `"${song.title}" eliminato.`)
+        + (clean ? '' : ' Un file però è rimasto nell’archivio.');
+    },
+  });
 }
-
-async function confirmDelete() {
-  const song = delItem;
-  const buttons = [$('#dConfirm'), $('#dCancel')];
-  buttons.forEach((b) => { b.disabled = true; });
-  $('#dStatus').textContent = '';
-  const { data, error } = await supabase.functions.invoke('delete-song', { body: { songId: song.id } });
-  buttons.forEach((b) => { b.disabled = false; });
-  if (error) {
-    const body = await error.context?.json?.().catch(() => null);
-    $('#dStatus').textContent = body?.error ?? error.message;
-    loadSongs();
-    return;
-  }
-  if (playing?.id === song.id) closePlayer();
-  delDialog.close();
-  toast((data.kept ? `"${song.title}" tolto dal sito. Il file resta per chi lo ha comprato o lo sta pagando.` : `"${song.title}" eliminato.`)
-    + (data.clean ? '' : ' Un file però è rimasto nell’archivio.'));
-  loadSongs();
-}
-
-$('#dConfirm').addEventListener('click', confirmDelete);
-$('#dCancel').addEventListener('click', () => delDialog.close());
-// Esc non chiude mentre la cancellazione è in corso.
-delDialog.addEventListener('cancel', (e) => { if ($('#dConfirm').disabled) e.preventDefault(); });
 
 // --- Scheda di modifica: vale per i brani in limbo e per quelli pubblicati ---
 const EMPTY_COVER = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#22222c"/></svg>');
@@ -1251,11 +1275,11 @@ async function publishSong(item) {
     item.stream_path = stream.path;
   }
   wizStatus('Pubblicazione...');
-  await callPublish({ songId: item.id });
+  await callFunction('publish-song', { songId: item.id });
 }
 
-async function callPublish(body) {
-  const { data, error } = await supabase.functions.invoke('publish-song', { body });
+async function callFunction(name, body) {
+  const { data, error } = await supabase.functions.invoke(name, { body });
   if (!error) return data;
   const reply = await error.context?.json?.().catch(() => null);
   throw new Error(reply?.error ?? error.message);
