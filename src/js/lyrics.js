@@ -58,10 +58,10 @@ export function toLrc(lines) {
 
 // Codici delle lingue proposte nei menu; i nomi li fornisce il browser.
 export const LANGUAGES = [
-  'it', 'en', 'es', 'fr', 'de', 'pt', 'nap', 'scn', 'sc', 'lmo', 'la', 'af', 'am', 'ar', 'az', 'be', 'bg', 'bn', 'bs', 'ca',
+  'it', 'en', 'es', 'fr', 'de', 'pt', 'nap', 'scn', 'sc', 'lmo', 'la', 'af', 'am', 'ar', 'az', 'be', 'bg', 'bn', 'bo', 'bs', 'ca',
   'cs', 'cy', 'da', 'el', 'eo', 'et', 'eu', 'fa', 'fi', 'fil', 'ga', 'gl', 'gu', 'he', 'hi', 'hr', 'hu', 'hy', 'id',
   'is', 'ja', 'ka', 'kk', 'km', 'kn', 'ko', 'lt', 'lv', 'mk', 'ml', 'mn', 'mr', 'ms', 'mt', 'my', 'ne', 'nl', 'no',
-  'pa', 'pl', 'qu', 'ro', 'ru', 'si', 'sk', 'sl', 'sq', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'uz',
+  'pa', 'pl', 'qu', 'ro', 'ru', 'sa', 'si', 'sk', 'sl', 'sq', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'uz',
   'vi', 'yo', 'zh', 'zh-TW', 'zu',
 ];
 

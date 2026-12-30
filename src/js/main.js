@@ -4,14 +4,15 @@ import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './
 import { createLyricsView } from './lyrics-view.js';
 import { enqueue, markPlaying, onTime, openNowPlaying, playFromTime, playList, playNext, setupPlayer, toggleSong } from './player.js';
 import { openAddTo, paintLikes, setupLibrary } from './library.js';
-import { allTags, cleanTags, escapeHtml as esc } from './text.js';
-import { $, coverUrl, ICON, share, songLink } from './ui.js';
+import { allTags, categoryOf, songTags, tagLabel, tagLabels, usedCategories } from './tags.js';
+import { escapeHtml as esc } from './text.js';
+import { $, coverUrl, el, ICON, share, songLink } from './ui.js';
 
 // --- Stato ---
 let allSongs = [];
 let visibleSongs = [];
 let activeTags = new Set();
-let filterMode = 'any';
+let openCategory = null; // categoria di filtri aperta
 let openedSong = null; // brano mostrato nella scheda
 let lyrics = null; // testo nella scheda del brano
 
@@ -24,6 +25,7 @@ async function init() {
   setupDonate();
   setupCart(allSongs);
   setupPlayAll();
+  setupFilters();
   setupFilterArrows();
   loadStats();
   openSharedSong();
@@ -32,46 +34,77 @@ async function init() {
 async function loadCatalog() {
   allSongs = await fetchPublishedSongs();
   const known = allTags(allSongs);
-  for (const song of allSongs) song.tags = cleanTags(song.tags ?? [], known);
+  for (const song of allSongs) song.tags = songTags(song, known);
   applyFilter();
 }
 
+// Nella stessa categoria basta uno dei tag scelti; tra categorie diverse servono tutte: Rap o Trap, e Napoletano.
 function applyFilter() {
-  const tags = [...activeTags];
-
-  if (!tags.length) {
-    visibleSongs = allSongs;
-  } else if (filterMode === 'all') {
-    visibleSongs = allSongs.filter(s => tags.every(t => (s.tags || []).includes(t)));
-  } else {
-    visibleSongs = allSongs.filter(s => tags.some(t => (s.tags || []).includes(t)));
-  }
-
+  const wanted = new Set([...activeTags].map(categoryOf));
+  visibleSongs = allSongs.filter((song) => {
+    const matched = new Set(song.tags.filter((tag) => activeTags.has(tag)).map(categoryOf));
+    return matched.size === wanted.size;
+  });
   renderFilters();
   renderCatalog();
 }
 
+function filterChip(text, key, { pressed, expanded, className = 'chip', label } = {}) {
+  const chip = el('button', className, text);
+  chip.type = 'button';
+  chip.dataset.key = key;
+  if (pressed !== undefined) chip.setAttribute('aria-pressed', pressed);
+  if (expanded !== undefined) chip.setAttribute('aria-expanded', expanded);
+  if (label) chip.setAttribute('aria-label', label);
+  return chip;
+}
+
+// Prima le categorie, poi i tag di quella aperta e sotto i filtri attivi, da togliere con un tocco.
 function renderFilters() {
-  const container = $('#filters');
-  if (!container) return;
+  const focused = document.activeElement?.closest('#filterBox')
+    && [document.activeElement.parentElement.id, document.activeElement.dataset.key];
+  const categories = usedCategories(allSongs);
+  const active = [...activeTags];
 
-  container.innerHTML = `<button class="chip" aria-pressed="${!activeTags.size}" data-all>Tutti</button>` +
-    allTags(allSongs).map(t => `<button class="chip" aria-pressed="${activeTags.has(t)}" data-tag="${esc(t)}">${esc(t)}</button>`).join('');
+  $('#filters').replaceChildren(...categories.map(({ name }) => {
+    const count = active.filter((tag) => categoryOf(tag) === name).length;
+    const chip = filterChip(count ? `${name} · ${count}` : name, name, { expanded: name === openCategory, className: 'chip category' });
+    chip.classList.toggle('used', count > 0);
+    chip.setAttribute('aria-controls', 'filterTags');
+    return chip;
+  }));
 
-  container.querySelectorAll('.chip').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const t = btn.dataset.tag;
+  const open = categories.find(({ name }) => name === openCategory);
+  $('#filterTags').hidden = !open;
+  $('#filterTags').setAttribute('aria-label', openCategory ?? '');
+  $('#filterTags').replaceChildren(...(open?.tags ?? []).map((tag) =>
+    filterChip(tagLabel(tag), tag, { pressed: activeTags.has(tag) })));
 
-      if (t === undefined) activeTags.clear();
-      else if (activeTags.has(t)) activeTags.delete(t);
-      else activeTags.add(t);
+  $('#filterActive').hidden = !active.length;
+  $('#filterActive').replaceChildren(...active.map((tag) =>
+    filterChip(`${tagLabel(tag)} ×`, tag, { className: 'tag cursor-pointer !text-sm !px-3 !py-1', label: `Togli il filtro ${tagLabel(tag)}` })),
+  filterChip('Azzera filtri', '', { className: 'text-sm underline underline-offset-2 text-zinc-300 px-2 py-1' }));
 
-      applyFilter();
-    });
+  if (focused) [...$('#' + focused[0]).children].find((chip) => chip.dataset.key === focused[1])?.focus({ preventScroll: true });
+}
+
+function setupFilters() {
+  $('#filterBox').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-key]');
+    if (!chip) return;
+    const { key } = chip.dataset;
+    if (chip.parentElement.id === 'filters') {
+      openCategory = openCategory === key ? null : key;
+      renderFilters();
+      return;
+    }
+    if (!key) activeTags.clear();
+    else if (!activeTags.delete(key)) activeTags.add(key);
+    applyFilter();
   });
 }
 
-// Con il mouse la fila dei tag si scorre con le frecce.
+// Con il mouse la fila delle categorie si scorre con le frecce.
 function setupFilterArrows() {
   const row = $('#filters');
   const touchOnly = matchMedia('(hover: none) and (pointer: coarse)');
@@ -114,7 +147,7 @@ function renderCatalog() {
         <span class="play-icon absolute right-3 bottom-3 w-12 h-12 rounded-full bg-[var(--accent)] text-black flex items-center justify-center shadow-lg">${ICON.play}</span>
       </button>
       <div class="p-4">
-        <div class="flex flex-wrap gap-1">${(s.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+        <div class="flex flex-wrap gap-1">${tagLabels(s.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
         <div class="flex items-start gap-1 mt-2">
           <h3 class="text-lg font-bold flex-1 min-w-0">${esc(s.title)}</h3>
           <button type="button" data-like="${s.id}" class="shrink-0 p-1 text-[var(--accent)] active:scale-90 transition"></button>
@@ -215,7 +248,7 @@ function openModal(id) {
 
   $('#mCover').src = coverUrl(song);
   $('#mTitle').textContent = song.title;
-  $('#mTags').innerHTML = (song.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
+  $('#mTags').innerHTML = tagLabels(song.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('');
   $('#mStory').textContent = song.story || '—';
 
   $('#mArtist').textContent = `di ${song.artist}`;

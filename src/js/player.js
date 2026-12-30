@@ -1,6 +1,7 @@
 // player.js — riproduzione, coda, casuale, ripetizione e schermata "In riproduzione"
 import { publicUrl, supabase } from './api.js';
 import { createLyricsView } from './lyrics-view.js';
+import { tagLabels } from './tags.js';
 import { $, coverUrl, el, fmt, ICON, iconButton, readStore, setupDialog, show, songRow, toast, writeStore } from './ui.js';
 
 const STORE = 'azyria_player';
@@ -276,9 +277,9 @@ function paintSong() {
   $('#nBody').hidden = !song;
   if (!song) return;
   $('#pTitle').textContent = $('#nTitle').textContent = song.title;
-  $('#pSub').textContent = [song.artist, ...(song.tags || [])].join(' · ');
+  $('#pSub').textContent = [song.artist, ...tagLabels(song.tags)].join(' · ');
   $('#nArtist').textContent = `di ${song.artist}`;
-  $('#nTags').replaceChildren(...(song.tags || []).map((tag) => el('span', 'tag', tag)));
+  $('#nTags').replaceChildren(...tagLabels(song.tags).map((tag) => el('span', 'tag', tag)));
   $('#nStory').textContent = song.story ?? '';
   $('#nStoryBox').hidden = !song.story;
   lyrics.show(song);

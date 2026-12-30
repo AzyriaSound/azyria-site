@@ -175,9 +175,13 @@
       <label class="text-xs text-zinc-400 block mt-1">Carica un file .lrc <input id="wLrcFile" type="file" accept=".lrc,.txt" class="text-xs"></label>
       </div>
 
-      <label class="lbl" for="wTags">Tag separati da virgole</label>
-      <input id="wTags" class="fld" autocomplete="off">
-      <div id="wTagChips" class="flex flex-wrap gap-2 mt-2"></div>
+      <div id="wTagBox">
+        <p class="lbl">Tag per categoria</p>
+        <div id="wCats"></div>
+        <label class="lbl" for="wTags">Altri tag, separati da virgole</label>
+        <input id="wTags" class="fld" autocomplete="off">
+        <div id="wTagChips" class="flex flex-wrap gap-2 mt-2"></div>
+      </div>
 
       <label class="lbl" for="wS">Storia e ispirazione</label>
       <textarea id="wS" rows="4" class="fld"></textarea>
