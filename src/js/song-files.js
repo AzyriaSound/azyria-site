@@ -126,10 +126,20 @@ export function mergeDetails(...sources) {
 
 export const plainText = (lrc) => parseLrc(lrc).map((line) => line.text).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
+const WEBSITE = 'https://slopifytheair.com'; // campo WOAR, che Kid3 chiama "Sito web"
+
 // Riscrive i dati dentro l'MP3 senza toccare l'audio. Restituisce il nuovo file.
-export function writeMp3(buffer, song, cover) {
+// Con source, i metadati di partenza sono quelli di quell'altro MP3.
+export function writeMp3(buffer, song, cover, source) {
   const original = new Uint8Array(MP3Tag.getAudioBuffer(buffer));
   const mp3 = parse(buffer);
+  if (source) {
+    const { v2, v2Details } = parse(source).tags;
+    const length = mp3.tags.v2?.TLEN; // la durata dichiarata resta quella di questo audio
+    mp3.tags.v2 = { ...v2, TLEN: length };
+    if (!length) delete mp3.tags.v2.TLEN;
+    mp3.tags.v2Details = v2Details;
+  }
   const v2 = mp3.tags.v2 ??= {};
   mp3.tags.v2Details ??= { version: [3, 0] };
   const language = ISO3[song.language] ?? (song.language?.length === 3 ? song.language : 'und');
@@ -137,6 +147,7 @@ export function writeMp3(buffer, song, cover) {
   const put = (frame, value) => { if (value) v2[frame] = value; else delete v2[frame]; };
   put('TIT2', song.title);
   put('TPE1', song.artist);
+  put('WOAR', WEBSITE);
   put('TLAN', song.language && language);
   put('USLT', song.lyrics && [{ language, descriptor: '', text: song.lyrics }]);
   // L'a capo davanti a ogni riga dice ai programmi come Kid3 che la riga è nuova.

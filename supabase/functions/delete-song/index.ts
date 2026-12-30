@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
     const { data: song, error: songErr } = await db.from('songs')
-      .select('id, status, master_path, stream_path, cover_path, instrumental_path')
+      .select('id, status, published_at, master_path, stream_path, cover_path, instrumental_path')
       .eq('id', songId).maybeSingle();
     if (songErr) throw songErr;
     if (!song || song.status === 'removed') return json({ error: 'Brano non trovato' }, 404);
@@ -94,6 +94,8 @@ Deno.serve(async (req) => {
     }
 
     const limbo = song.status === 'limbo';
+    // Già uscito e poi riportato nel Limbo: può essere stato comprato, e il master è in masters.
+    const released = !!song.published_at;
     const setStatus = async (status: string) => {
       const { error } = await db.from('songs').update({ status }).eq('id', songId);
       if (error) throw error;
@@ -103,9 +105,15 @@ Deno.serve(async (req) => {
     // può iniziare un acquisto tra il controllo e la cancellazione.
     if (!limbo) await setStatus('removed');
     try {
-      if (await isBought(db, songId) || (!limbo && await isBeingBought(songId))) {
-        if (limbo) await setStatus('removed');
-        const clean = await removeFiles([['stream', limbo ? null : song.stream_path]]);
+      if (await isBought(db, songId) || (released && await isBeingBought(songId))) {
+        if (limbo) {
+          const { error } = await db.from('songs')
+            .update({ status: 'removed', stream_path: null, cover_path: null }).eq('id', songId);
+          if (error) throw error;
+        }
+        const clean = await removeFiles(limbo
+          ? [['limbo', song.stream_path], ['limbo', song.cover_path]]
+          : [['stream', song.stream_path]]);
         return json({ kept: true, clean });
       }
       const { error } = await db.from('songs').delete().eq('id', songId);
@@ -116,7 +124,7 @@ Deno.serve(async (req) => {
     }
 
     const clean = await removeFiles([
-      [limbo ? 'limbo' : 'masters', song.master_path],
+      [released ? 'masters' : 'limbo', song.master_path],
       [limbo ? 'limbo' : 'stream', song.stream_path],
       [limbo ? 'limbo' : 'covers', song.cover_path],
       ['masters', song.instrumental_path],

@@ -263,15 +263,15 @@ async function importSong(group, status) {
   );
 
   const slug = await freeSlug(details.title);
-  status('caricamento in Limbo...');
-  await uploadTo('limbo', `${slug}.mp3`, mp3);
   const stream = await uploadStream(slug, mp3, (n) => status(`preparazione versione streaming... ${n}%`));
 
   let coverPath = null;
+  let cover = null;
   const image = group.image ? new Blob([group.image], { type: TYPES.jpg }) : details.cover;
   if (image) {
     coverPath = `${slug}.jpg`;
-    await uploadTo('limbo', coverPath, await lightCover(image));
+    cover = await lightCover(image);
+    await uploadTo('limbo', coverPath, cover);
   }
 
   // Senza testo e con il tag Strumentale, il brano nasce già come strumentale.
@@ -280,15 +280,21 @@ async function importSong(group, status) {
     language: details.language ?? null,
   };
   if (kind.is_instrumental) kind.language = null;
-  const { data, error } = await supabase.from('songs').insert({
-    slug,
+  const song = {
     ...kind,
     title: details.title,
-    status: 'limbo',
+    artist: 'Azyria',
     tags: songTags({ ...kind, tags: details.tags }, allTags(songs)),
     lyrics: details.lyrics ?? null,
     synced_lyrics: details.synced ?? null,
     story: details.story ?? null,
+  };
+  status('caricamento in Limbo...');
+  await uploadTo('limbo', `${slug}.mp3`, writeMp3(await mp3.arrayBuffer(), song, cover && await coverBytes(cover)));
+  const { data, error } = await supabase.from('songs').insert({
+    slug,
+    ...song,
+    status: 'limbo',
     stream_path: stream.path,
     duration_s: stream.duration,
     master_path: `${slug}.mp3`,
@@ -404,6 +410,7 @@ function songItem(song, action) {
       <button type="button" class="preview-btn shrink-0 w-10 h-10 rounded-full bg-[var(--card2)] flex items-center justify-center active:scale-95 transition" data-id="${song.id}"></button>
       <button type="button" class="wiz-btn shrink-0 bg-[var(--violet)] font-bold rounded-full px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}">${action}</button>
       <button type="button" class="files-btn chip shrink-0 active:scale-95" data-id="${song.id}" aria-label="File di ${esc(song.title)}: scarica o cambia">File</button>
+      ${song.status === 'published' ? `<button type="button" class="limbo-btn chip shrink-0 active:scale-95 disabled:opacity-50" data-id="${song.id}" aria-label="Riporta ${esc(song.title)} nel Limbo">Nel Limbo</button>` : ''}
       <button type="button" class="del-btn shrink-0 rounded-full border border-red-500/50 text-red-300 font-bold px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}" aria-label="Elimina ${esc(song.title)}">Elimina</button>
     </li>`;
 }
@@ -498,12 +505,12 @@ const fileName = (text) => text.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim(
 
 // Solo i file che esistono. I testi sono salvati nel database: il file si crea al momento.
 function songFiles(song) {
-  const name = fileName(`${song.artist} - ${song.title}`);
+  const name = fileName(song.title); // come il metadato Titolo dell'MP3
   const coverType = extension(song.cover_path ?? '') || 'jpg';
   const text = (content) => async () => new Blob([content], { type: 'text/plain' });
   return [
     song.master_path && { label: 'Brano (MP3)', replace: replaceMaster, name: `${name}.mp3`, get: () => download(masterBucket(song), song.master_path) },
-    song.instrumental_path && { label: 'Versione strumentale (MP3)', replace: replaceInstrumental, name: `${name} (strumentale).mp3`, get: () => download('masters', song.instrumental_path) },
+    song.instrumental_path && { label: 'Versione strumentale (MP3)', replace: replaceInstrumental, name: `${name} (instrumental).mp3`, get: () => download('masters', song.instrumental_path) },
     song.cover_path && { label: 'Copertina', name: `${name}.${coverType}`, get: () => download(song.status === 'limbo' ? 'limbo' : 'covers', song.cover_path) },
     hasTimes(song.synced_lyrics) && { label: 'Testo sincronizzato (.lrc)', name: `${name}.lrc`, get: text(song.synced_lyrics) },
     song.lyrics && { label: 'Testo (.txt)', name: `${name}.txt`, get: text(song.lyrics) },
@@ -581,7 +588,7 @@ function openFiles(id) {
     const zip = new JSZip();
     for (const file of files) zip.file(file.name, await file.get());
     // MP3 e immagini sono già compressi: comprimerli di nuovo farebbe solo perdere tempo.
-    saveFile(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), `${fileName(`${song.artist} - ${song.title}`)}.zip`);
+    saveFile(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), `${fileName(song.title)}.zip`);
   });
   filesDialog.showModal();
 }
@@ -652,7 +659,9 @@ async function replaceMaster(song, file, status) {
 async function replaceInstrumental(song, file, status = () => {}) {
   status('Caricamento della versione strumentale...');
   const path = `${song.slug}-strumentale.mp3`;
-  await uploadTo('masters', path, writeMp3(await file.arrayBuffer(), instrumentalDetails(song), await currentCover(song)));
+  const sung = song.master_path && await download(masterBucket(song), song.master_path);
+  await uploadTo('masters', path,
+    writeMp3(await file.arrayBuffer(), instrumentalDetails(song), await currentCover(song), await sung?.arrayBuffer()));
   const { error } = await supabase.from('songs').update({ instrumental_path: path }).eq('id', song.id);
   if (error) throw error;
 }
@@ -667,8 +676,24 @@ for (const id of ['#limbo', '#published']) {
     if (button?.matches('.wiz-btn')) openWiz(button.dataset.id);
     if (button?.matches('.preview-btn')) togglePreview(button.dataset.id);
     if (button?.matches('.files-btn')) openFiles(button.dataset.id);
+    if (button?.matches('.limbo-btn')) backToLimbo(button);
     if (button?.matches('.del-btn')) askDelete(button.dataset.id);
   });
+}
+
+// Toglie un brano dal catalogo senza eliminarlo: si può correggere e pubblicare di nuovo.
+async function backToLimbo(button) {
+  const song = songs.find((s) => s.id === button.dataset.id);
+  if (!song || !confirm(`Riportare "${song.title}" nel Limbo? Sparirà dal sito finché non lo pubblichi di nuovo. Chi lo ha comprato potrà ancora scaricarlo.`)) return;
+  button.disabled = true;
+  try {
+    const { clean } = await callPublish({ songId: song.id, publish: false });
+    if (playing?.id === song.id) closePlayer();
+    toast(`"${song.title}" è di nuovo nel Limbo.` + (clean ? '' : ' Un file però è rimasto pubblico: riprova più tardi.'));
+  } catch (err) {
+    toast('Errore: ' + err.message);
+  }
+  loadSongs();
 }
 
 // --- Versioni strumentali ---
@@ -859,7 +884,7 @@ function openWiz(songId) {
   wizStatus('');
 
   $('#wTitle').textContent = limbo ? 'Controlla e pubblica' : 'Modifica brano';
-  $('#wFile').textContent = limbo ? 'Non ancora pubblicato' : `Pubblicato · /brano/${item.slug}`;
+  $('#wFile').textContent = limbo ? (item.published_at ? 'Riportato nel Limbo: non è sul sito' : 'Non ancora pubblicato') : `Pubblicato · /brano/${item.slug}`;
   $('#wPublish').hidden = !limbo;
   $('#wSave').textContent = limbo ? 'Salva senza pubblicare' : 'Salva le modifiche';
   $('#wT').value = item.title || '';
@@ -999,7 +1024,8 @@ async function pickLrc(file) {
   if (!$('#wL').value.trim()) $('#wL').value = plainText(text);
 }
 
-const masterBucket = (song) => song.status === 'limbo' ? 'limbo' : 'masters';
+// Il master di un brano già uscito resta in masters anche se il brano torna nel Limbo.
+const masterBucket = (song) => song.published_at ? 'masters' : 'limbo';
 
 async function download(bucket, path) {
   const { data, error } = await supabase.storage.from(bucket)
@@ -1048,18 +1074,21 @@ const coverBytes = async (blob) => ({
   bytes: new Uint8Array(await blob.arrayBuffer()),
 });
 
-// La versione strumentale porta anche i testi del brano, per chi vuole cantarci sopra.
+// La versione strumentale ha gli stessi metadati del brano, testi compresi: cambia solo il titolo.
 const instrumentalDetails = (song) =>
-  ({ ...song, title: `${song.title} (strumentale)` });
+  ({ ...song, title: `${song.title} (instrumental)` });
 
 // Aggiorna i dati dentro gli MP3 in vendita, senza toccare l'audio.
 async function retagFiles(song) {
   const cover = await currentCover(song);
-  const files = [[masterBucket(song), song.master_path, song], ['masters', song.instrumental_path, instrumentalDetails(song)]];
-  for (const [bucket, path, details] of files) {
-    if (!path) continue;
-    const file = await download(bucket, path);
-    await uploadTo(bucket, path, writeMp3(await file.arrayBuffer(), details, cover));
+  let sung; // la versione strumentale riprende i metadati da qui
+  if (song.master_path) {
+    sung = await (await download(masterBucket(song), song.master_path)).arrayBuffer();
+    await uploadTo(masterBucket(song), song.master_path, writeMp3(sung, song, cover));
+  }
+  if (song.instrumental_path) {
+    const file = await download('masters', song.instrumental_path);
+    await uploadTo('masters', song.instrumental_path, writeMp3(await file.arrayBuffer(), instrumentalDetails(song), cover, sung));
   }
 }
 
@@ -1099,7 +1128,7 @@ async function saveSong(item) {
   Object.assign(item, data);
   wizCover = null;
   if (oldCover && oldCover !== item.cover_path) {
-    const { error: rmErr } = await supabase.storage.from('covers').remove([oldCover]);
+    const { error: rmErr } = await supabase.storage.from(item.status === 'limbo' ? 'limbo' : 'covers').remove([oldCover]);
     if (rmErr) console.warn('Vecchia copertina non eliminata:', rmErr);
   }
 
@@ -1116,19 +1145,21 @@ async function publishSong(item) {
   // I brani caricati con le prime versioni del sito hanno solo il master
   if (item.stream_path === item.master_path) {
     wizStatus('Preparazione versione streaming...');
-    const stream = await uploadStream(item.slug, await download('limbo', item.master_path));
+    const stream = await uploadStream(item.slug, await download(masterBucket(item), item.master_path));
     const { error } = await supabase.from('songs')
       .update({ stream_path: stream.path, duration_s: stream.duration }).eq('id', item.id);
     if (error) throw error;
     item.stream_path = stream.path;
   }
   wizStatus('Pubblicazione...');
-  const { data, error } = await supabase.functions.invoke('publish-song', { body: { songId: item.id } });
-  if (error) {
-    const body = await error.context?.json?.().catch(() => null);
-    throw new Error(body?.error ?? error.message);
-  }
-  if (data?.error) throw new Error(data.error);
+  await callPublish({ songId: item.id });
+}
+
+async function callPublish(body) {
+  const { data, error } = await supabase.functions.invoke('publish-song', { body });
+  if (!error) return data;
+  const reply = await error.context?.json?.().catch(() => null);
+  throw new Error(reply?.error ?? error.message);
 }
 
 async function submitWiz(e) {

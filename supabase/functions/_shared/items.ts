@@ -14,6 +14,11 @@ export const FILES = {
   strumentale: { column: 'instrumental_path', suffix: ' (strumentale)' },
 } as const;
 
+// Il file scaricato si chiama come il metadato Titolo dell'MP3, senza i caratteri vietati nei nomi.
+export const mp3Name = (title: string, kind: keyof typeof FILES) =>
+  // deno-lint-ignore no-control-regex
+  `${title}${kind === 'strumentale' ? ' (instrumental)' : ''}`.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim() + '.mp3';
+
 export const isFile = (kind: unknown): kind is keyof typeof FILES =>
   kind === 'download' || kind === 'strumentale';
 

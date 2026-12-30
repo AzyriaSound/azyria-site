@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 import { getCustomer, paidItems } from '../_shared/customer.ts';
-import { FILES, isFile } from '../_shared/items.ts';
+import { FILES, isFile, mp3Name } from '../_shared/items.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -44,9 +44,9 @@ Deno.serve(async (req) => {
       if (!isFile(kind) || !files.some((i) => i.song_id === songId && i.kind === kind)) {
         return json({ error: 'Non hai acquistato questo brano' }, 403);
       }
-      const { column, suffix } = FILES[kind];
+      const { column } = FILES[kind];
       const { data: song, error } = await admin
-        .from('songs').select('title, artist, master_path, instrumental_path').eq('id', songId).maybeSingle();
+        .from('songs').select('title, master_path, instrumental_path').eq('id', songId).maybeSingle();
       if (error) throw error;
       const path = song?.[column];
       if (!path) return json({ error: 'File non disponibile' }, 404);
@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
       // Un'ora basta: il link si può richiedere di nuovo quando serve.
       const { data: signed, error: signErr } = await admin.storage
         .from('masters')
-        .createSignedUrl(path, 3600, { download: `${song.artist} - ${song.title}${suffix}.mp3` });
+        .createSignedUrl(path, 3600, { download: mp3Name(song.title, kind) });
       if (signErr) throw signErr;
       return json({ url: signed.signedUrl });
     }
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
 
     const [songs, requests] = await Promise.all([
       songIds.length
-        ? admin.from('songs').select('id, title, cover_path').in('id', songIds)
+        ? admin.from('songs').select('id, title, status, cover_path').in('id', songIds)
         : { data: [], error: null },
       custom.length
         ? admin.from('requests').select('order_id').in('order_id', custom.map((o) => o.id))
@@ -86,7 +86,8 @@ Deno.serve(async (req) => {
           id: song.id,
           kind: i.kind,
           title: song.title + FILES[i.kind as keyof typeof FILES].suffix,
-          cover_path: song.cover_path,
+          // La copertina di un brano riportato nel Limbo non è pubblica.
+          cover_path: song.status === 'limbo' ? null : song.cover_path,
           purchased_at: i.orders.created_at,
         }];
       }),
