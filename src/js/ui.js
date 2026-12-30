@@ -4,7 +4,8 @@ import { publicUrl } from './api.js';
 
 export const $ = (sel) => document.querySelector(sel);
 export const fmt = (s) => s ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '–:––';
-export const coverUrl = (song) => song?.cover_path ? publicUrl('covers', song.cover_path) : '';
+// cover_url: indirizzo temporaneo dei brani nel Limbo, che non sono pubblici. Lo aggiunge il backoffice.
+export const coverUrl = (song) => song?.cover_url ?? (song?.cover_path ? publicUrl('covers', song.cover_path) : '');
 
 const fill = (d, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
 const line = (d, size = 22, extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}${extra}</svg>`;

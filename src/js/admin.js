@@ -4,7 +4,10 @@ import { hasTimes, languageOptions, parseLrc } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
 import { allTags, categoryOf, CATEGORIES, cleanTags, mainTag, needsVoice, OTHER, songTags, tagKey, tagLabel } from './tags.js';
 import { escapeHtml as esc } from './text.js';
-import { coverUrl, el, fmt, ICON } from './ui.js';
+import { el, ICON, toast } from './ui.js';
+import { translate } from './i18n.js';
+import { currentSong, playingSong, playList, setupPlayer, stopSong, toggleSong, updateSongs } from './player.js';
+import { setupLibrary, updateLibrary } from './library.js';
 import { driveReady, loadDrive, pickFromDrive } from './drive.js';
 import JSZip from './vendor/jszip.js';
 
@@ -24,17 +27,6 @@ let drafts = new Map(); // bozze dei brani pubblicati, per id del brano
 let wizItem = null; // brano aperto nella scheda di modifica
 let wizOpened = ''; // contenuto della scheda appena aperta, per sapere se è cambiata
 let wizCover = null; // nuova copertina scelta, già alleggerita
-
-// --- Toast ---
-let toastTimer;
-function toast(msg) {
-  const t = $('#toast');
-  if (!t) return;
-  t.textContent = msg;
-  t.classList.remove('hidden');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
-}
 
 // --- Menu ---
 function setMenu(open) {
@@ -83,6 +75,7 @@ async function checkSession() {
 function showAdmin() {
   loginSection.hidden = true;
   adminSection.hidden = false;
+  $('#site-player').hidden = false;
   setMenuAdmin(true);
   loadSongs();
   loadTypes();
@@ -109,7 +102,8 @@ logoutBtn.addEventListener('click', async () => {
   await supabase.auth.signOut();
   loginSection.hidden = false;
   adminSection.hidden = true;
-  closePlayer();
+  stopSong();
+  $('#site-player').hidden = true;
   setMenuAdmin(false);
   setMenu(false);
 });
@@ -388,6 +382,7 @@ async function loadSongs() {
   $('#limbo').innerHTML = limbo.map((s) => songItem(s, 'Controlla e pubblica')).join('');
   $('#published').innerHTML = published.map((s) => songItem(s, 'Modifica')).join('');
   loadInstrumentals();
+  refreshPlayer();
   paintPreview();
 }
 
@@ -423,87 +418,61 @@ function songItem(song, action) {
 }
 
 // --- Player ---
-// Un solo ascolto alla volta: il tasto accanto al brano e quello del player fanno la stessa cosa.
-const preview = new Audio();
-let playing = null; // brano caricato nel player
+// È lo stesso del catalogo, copiato da index.html durante la build. Qui suona anche i brani nel Limbo e non conta gli ascolti.
+let playerReady = false;
 
-async function togglePreview(id) {
-  if (playing?.id === id && !preview.error) {
-    if (preview.paused) await startPreview();
-    else preview.pause();
-    return;
+function refreshPlayer() {
+  if (playerReady) {
+    updateSongs(songs);
+    updateLibrary(songs);
+  } else {
+    playerReady = true;
+    translate($('#site-player'));
+    $('#songMenu [data-action=open]').textContent = 'Modifica il brano';
+    setupPlayer(songs, () => listOf('published'), { stream: (song) => songUrl(song, 'stream', song.stream_path), count: false });
+    setupLibrary(songs, openWiz);
   }
+  loadLimboCovers();
+}
+
+// Le copertine nel Limbo sono private: serve un indirizzo temporaneo.
+async function loadLimboCovers() {
+  const list = songs;
+  const covers = list.filter((s) => s.status === 'limbo' && s.cover_path);
+  covers.forEach((s) => { s.cover_url = ''; });
+  if (!covers.length) return;
+  await Promise.all(covers.map(async (s) => {
+    try { s.cover_url = await limboUrl(s.cover_path); } catch (err) { console.warn('Copertina non disponibile:', err); }
+  }));
+  if (list === songs) updateSongs(songs);
+}
+
+// I brani di una sezione che si possono ascoltare, nell'ordine in cui si vedono.
+const listOf = (status) => songs.filter((s) => s.status === status && s.stream_path).map((s) => s.id);
+
+function togglePreview(id) {
+  if (toggleSong(id)) return;
   const song = songs.find((s) => s.id === id);
   if (!song?.stream_path) {
     toast('Questo brano non ha un file da ascoltare.');
     return;
   }
-  preview.pause();
-  preview.removeAttribute('src'); // il brano di prima non deve ripartire mentre si prepara questo
-  playing = song;
-  $('#player').hidden = false;
-  $('#pTitle').textContent = song.title;
-  $('#pSub').textContent = `${song.artist} · ${song.status === 'limbo' ? 'In limbo' : 'Pubblicato'}`;
-  $('#pCover').removeAttribute('src');
-  paintPreview();
-  try {
-    const [audio, cover] = await Promise.all([
-      songUrl(song, 'stream', song.stream_path),
-      song.cover_path && (song.status === 'limbo' ? limboUrl(song.cover_path).catch(() => null) : coverUrl(song)),
-    ]);
-    if (playing !== song) return; // nel frattempo è stato scelto un altro brano
-    if (cover) $('#pCover').src = cover;
-    preview.src = audio;
-    await startPreview();
-  } catch (err) {
-    toast('Ascolto non disponibile: ' + err.message);
-  }
+  const ids = listOf(song.status);
+  playList(ids, ids.indexOf(id));
 }
 
-async function startPreview() {
-  try {
-    await preview.play();
-  } catch (err) {
-    // Cambiare brano in fretta interrompe il precedente: non è un errore.
-    if (err.name !== 'AbortError') toast('Ascolto non disponibile: ' + err.message);
-  }
-}
-
-function closePlayer() {
-  playing = null;
-  preview.pause();
-  preview.removeAttribute('src');
-  preview.load();
-  $('#player').hidden = true;
-  paintPreview();
-}
-
+// Nell'elenco il brano in corso ha il contorno giallo e il tasto pausa.
 function paintPreview() {
-  const on = !preview.paused;
+  const active = playingSong()?.id;
+  const loaded = currentSong()?.id;
   document.querySelectorAll('.preview-btn').forEach((button) => {
-    const active = on && button.dataset.id === playing?.id;
-    button.innerHTML = active ? ICON.pause : ICON.play;
-    button.setAttribute('aria-label', `${active ? 'Metti in pausa' : 'Ascolta'} ${songs.find((s) => s.id === button.dataset.id)?.title ?? ''}`);
+    const { id } = button.dataset;
+    button.innerHTML = id === active ? ICON.pause : ICON.play;
+    button.setAttribute('aria-label', `${id === active ? 'Metti in pausa' : 'Ascolta'} ${songs.find((s) => s.id === id)?.title ?? ''}`);
+    button.closest('li').classList.toggle('playing', id === loaded);
   });
-  $('#pBtn').innerHTML = on ? ICON.pause : ICON.play;
-  $('#pBtn').setAttribute('aria-label', on ? 'Pausa' : 'Play');
-  paintPreviewTime();
 }
-
-function paintPreviewTime() {
-  const { currentTime, duration } = preview;
-  $('#tNow').textContent = currentTime ? fmt(currentTime) : '0:00';
-  $('#tDur').textContent = fmt(duration || playing?.duration_s);
-  if (!$('#seek').matches(':active')) $('#seek').value = duration ? (currentTime / duration) * 1000 : 0;
-}
-
-for (const event of ['play', 'pause', 'ended', 'emptied']) preview.addEventListener(event, paintPreview);
-for (const event of ['timeupdate', 'loadedmetadata']) preview.addEventListener(event, paintPreviewTime);
-$('#seek').addEventListener('change', (e) => {
-  if (preview.duration) preview.currentTime = (e.target.value / 1000) * preview.duration;
-});
-$('#pBtn').addEventListener('click', () => { if (playing) togglePreview(playing.id); });
-$('#pClose').addEventListener('click', closePlayer);
+window.addEventListener('azyria:state', paintPreview);
 
 // --- File di un brano ---
 const filesDialog = $('#files');
@@ -656,7 +625,7 @@ async function replaceMaster(song, file, status) {
   const { data, error } = await supabase.from('songs').update(values).eq('id', song.id).select().single();
   if (error) throw error;
 
-  if (playing?.id === song.id) closePlayer();
+  if (currentSong()?.id === song.id) stopSong();
   const old = [[buckets.master, song.master_path], [buckets.stream, song.stream_path]];
   Object.assign(song, data);
   for (const [bucket, path] of old) {
@@ -888,7 +857,7 @@ function askLimbo(id) {
     button: 'Riporta nel Limbo',
     run: async () => {
       const { clean } = await callFunction('publish-song', { songId: id, publish: false });
-      if (playing?.id === id) closePlayer();
+      if (currentSong()?.id === id) stopSong();
       return `"${song.title}" è di nuovo nel Limbo.` + (clean ? '' : ' Un file però è rimasto pubblico: riprova più tardi.');
     },
   });
@@ -916,7 +885,7 @@ async function askDelete(id) {
     run: async () => {
       const { kept, clean } = await callFunction('delete-song', { songId: id });
       await dropDraft(id).catch((err) => console.warn('Bozza non eliminata:', err));
-      if (playing?.id === id) closePlayer();
+      if (currentSong()?.id === id) stopSong();
       return (kept ? `"${song.title}" tolto dal sito. Il file resta per chi lo ha comprato o lo sta pagando.` : `"${song.title}" eliminato.`)
         + (clean ? '' : ' Un file però è rimasto nell’archivio.');
     },

@@ -30,6 +30,7 @@ async function downloadTexts(code) {
 }
 
 function savedLanguage() {
+  if (!document.querySelector('[data-language]')) return 'it'; // il backoffice è solo in italiano
   try {
     const code = localStorage.getItem(STORE);
     return code === 'it' || (isAutomatic(code) && savedTexts(code)) ? code : 'en';
@@ -133,7 +134,7 @@ function alertBox(select, message) {
   setTimeout(() => note.remove(), 5000);
 }
 
-// Il backoffice usa alcune funzioni comuni ma resta in italiano: non ha il menu della lingua.
+// Il backoffice non ha il menu della lingua: traduce da solo i pezzi presi dal sito.
 if (document.querySelector('[data-language]')) {
   translatePage();
   setupMenu();

@@ -17,6 +17,9 @@ let shuffle = false;
 let repeat = 'off'; // off | all | one
 let lyrics = null; // testo che scorre con la musica
 let resumeAt = 0; // punto da cui riprendere un brano ripristinato
+let waiting = null; // brano di cui si aspetta l'indirizzo: { play } dice se poi deve partire
+let streamUrl = (song) => publicUrl('stream', song.stream_path);
+let counting = true; // gli ascolti dal backoffice non si contano
 
 const find = (id) => songs.find((s) => s.id === id);
 export const currentSong = () => find(queue[qi]) ?? null;
@@ -48,7 +51,7 @@ function startListen(song) {
 
 // Somma solo l'avanzamento reale dell'audio: pause e salti non contano.
 function trackListen() {
-  if (!listen.song || listen.sent) return;
+  if (!counting || !listen.song || listen.sent) return;
 
   if (audio.seeking) {
     listen.lastTime = null;
@@ -161,8 +164,34 @@ function cycleRepeat() {
 function load(song) {
   startListen(song);
   resumeAt = 0;
-  audio.src = publicUrl('stream', song.stream_path);
-  audio.playbackRate = Number($('#nSpeed').value);
+  waiting = null;
+  const ready = (url) => {
+    audio.src = url;
+    audio.playbackRate = Number($('#nSpeed').value);
+  };
+  const url = streamUrl(song);
+  if (typeof url === 'string') { ready(url); return; }
+
+  // Brano privato: l'indirizzo arriva dal server. Intanto quello di prima tace.
+  silence();
+  const mine = waiting = { play: false };
+  url.then((found) => {
+    if (waiting !== mine) return; // nel frattempo è stato scelto un altro brano
+    waiting = null;
+    ready(found);
+    if (mine.play) start();
+  }).catch((err) => {
+    if (waiting !== mine) return;
+    waiting = null;
+    console.warn('Brano non disponibile:', err);
+    toast('Brano non disponibile in questo momento');
+  });
+}
+
+function silence() {
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
 }
 
 function playAt(i) {
@@ -174,10 +203,13 @@ function playAt(i) {
   changed();
 }
 
-const start = () => audio.play().catch((err) => {
-  // Cambiare brano in fretta interrompe il precedente: non è un errore.
-  if (err.name !== 'AbortError') console.warn('Riproduzione bloccata:', err);
-});
+function start() {
+  if (waiting) { waiting.play = true; return; }
+  audio.play().catch((err) => {
+    // Cambiare brano in fretta interrompe il precedente: non è un errore.
+    if (err.name !== 'AbortError') console.warn('Riproduzione bloccata:', err);
+  });
+}
 
 let fallbackQueue = () => [];
 export function toggle() {
@@ -251,13 +283,16 @@ function paintPlaying() {
 }
 
 // Nel catalogo il brano che suona mostra il tasto pausa.
+export const playingSong = () => (audio && !audio.paused ? currentSong() : null);
+
 function paintCovers() {
-  const playingId = audio && !audio.paused ? currentSong()?.id : null;
+  const playingId = playingSong()?.id;
   document.querySelectorAll('#catalog .play-cover').forEach((cover) => {
     const { id } = cover.dataset;
     cover.querySelector('.play-icon').innerHTML = id === playingId ? ICON.pause : ICON.play;
     cover.setAttribute('aria-label', t(id === playingId ? 'Pause {title}' : 'Play {title}', { title: find(id)?.title ?? '' }));
   });
+  window.dispatchEvent(new CustomEvent('azyria:state')); // per l'elenco del backoffice
 }
 
 function paintTime() {
@@ -276,7 +311,12 @@ function paintSong() {
   const song = currentSong();
   $('#nEmpty').hidden = !!song;
   $('#nBody').hidden = !song;
-  if (!song) return;
+  if (!song) {
+    $('#pTitle').textContent = t('Pick a song');
+    $('#pSub').textContent = 'Azyria';
+    $('#pCover').src = '/favicon.svg';
+    return;
+  }
   $('#pTitle').textContent = $('#nTitle').textContent = song.title;
   $('#pSub').textContent = [song.artist, ...tagNames(song.tags)].join(' · ');
   $('#nArtist').textContent = t('by {artist}', { artist: song.artist });
@@ -339,6 +379,29 @@ export function playFromTime(song, ids, time) {
 
 export const pauseSong = () => audio?.pause();
 
+// Toglie il brano in corso e svuota la coda.
+export function stopSong() {
+  if (!audio) return;
+  waiting = null;
+  queue = [];
+  base = [];
+  qi = -1;
+  resumeAt = 0;
+  startListen(null);
+  silence();
+  changed();
+}
+
+// Elenco ricaricato dopo una modifica: la musica continua, i brani spariti escono dalla coda.
+export function updateSongs(list) {
+  songs = list;
+  if (qi >= 0 && !currentSong()) { stopSong(); return; }
+  qi = qi < 0 ? qi : queue.slice(0, qi).filter(find).length;
+  queue = queue.filter(find);
+  base = base.filter(find);
+  changed();
+}
+
 export function openNowPlaying() {
   show($('#now'));
 }
@@ -349,7 +412,10 @@ export function markPlaying() {
   if (audio) paintCovers();
 }
 
-export function setupPlayer(published, visibleIds) {
+// Il backoffice passa stream, che per i brani nel Limbo chiede un indirizzo temporaneo, e count: false.
+export function setupPlayer(published, visibleIds, { stream, count = true } = {}) {
+  if (stream) streamUrl = stream;
+  counting = count;
   // Dati lasciati dalla vecchia richiesta di consenso, non più usati.
   try {
     localStorage.removeItem('azyria_play_stats_consent_v1');
@@ -370,7 +436,7 @@ export function setupPlayer(published, visibleIds) {
   audio.addEventListener('seeking', () => { listen.lastTime = null; });
   audio.addEventListener('ended', onEnded);
   audio.addEventListener('error', () => {
-    if (audio.src) toast('Brano non disponibile in questo momento');
+    if (audio.getAttribute('src')) toast('Brano non disponibile in questo momento');
   });
   audio.addEventListener('loadedmetadata', () => {
     if (resumeAt) audio.currentTime = resumeAt;

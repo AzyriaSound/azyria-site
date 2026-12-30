@@ -75,7 +75,8 @@ function playlistRow(name, ids, onOpen) {
 }
 
 function render() {
-  $('#playlists').replaceChildren(
+  // L'elenco delle playlist c'è solo nella home, non nel backoffice.
+  $('#playlists')?.replaceChildren(
     playlistRow(t('Favourites'), library.likes, () => openPlaylist({ id: FAVORITES })),
     ...library.playlists.map((p) => playlistRow(p.name, p.songs, () => openPlaylist({ id: p.id }))),
   );
@@ -169,6 +170,7 @@ function renderAddTo() {
 function openMenu(song) {
   menuSong = song;
   $('#menuTitle').textContent = song.title;
+  $('#songMenu [data-action=share]').hidden = song.status === 'limbo'; // il link non funzionerebbe
   show($('#songMenu'));
 }
 
@@ -179,6 +181,12 @@ function openSharedLink() {
     .flatMap((key) => songs.find((s) => s.slug === key || s.id === key)?.id ?? []);
   history.replaceState(null, '', location.pathname);
   openPlaylist({ shared: true, name: cleanName(params.get('playlist')) || 'Playlist', songs: [...new Set(ids)] });
+}
+
+// Elenco dei brani ricaricato nel backoffice.
+export function updateLibrary(list) {
+  songs = list;
+  render();
 }
 
 export function setupLibrary(published, openSong) {
@@ -214,7 +222,7 @@ export function setupLibrary(published, openSong) {
     menu[action](menuSong);
   });
 
-  $('#newPlaylist').addEventListener('submit', (e) => {
+  $('#newPlaylist')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const name = cleanName($('#newName').value);
     if (!name) return;
