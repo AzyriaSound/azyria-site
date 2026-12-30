@@ -311,19 +311,21 @@ function paintSong() {
   const song = currentSong();
   $('#nEmpty').hidden = !!song;
   $('#nBody').hidden = !song;
+  document.querySelectorAll('.player [data-like], .player [data-menu], #pLyrics').forEach((button) => { button.disabled = !song; });
   if (!song) {
     $('#pTitle').textContent = t('Pick a song');
     $('#pSub').textContent = 'Azyria';
+    $('#pTags').replaceChildren();
     $('#pCover').src = '/favicon.svg';
     return;
   }
   $('#pTitle').textContent = $('#nTitle').textContent = song.title;
-  $('#pSub').textContent = [song.artist, ...tagNames(song.tags)].join(' · ');
+  $('#pSub').textContent = song.artist;
   $('#nArtist').textContent = t('by {artist}', { artist: song.artist });
-  $('#nTags').replaceChildren(...tagNames(song.tags).map((tag) => el('span', 'tag', tag)));
+  for (const id of ['#pTags', '#nTags']) $(id).replaceChildren(...tagNames(song.tags).map((tag) => el('span', 'tag', tag)));
   $('#nStory').textContent = song.story ?? '';
   $('#nStoryBox').hidden = !song.story;
-  lyrics.show(song);
+  $('#pLyrics').disabled = !lyrics.show(song);
   $('#pCover').src = $('#nCover').src = coverUrl(song);
   document.querySelectorAll('#catalog article').forEach((card) =>
     card.classList.toggle('playing', card.id === 'c' + song.id)
@@ -340,10 +342,12 @@ function paintSong() {
 }
 
 function paintQueue() {
-  $('#nShuffle').setAttribute('aria-pressed', shuffle);
-  $('#nRepeat').setAttribute('aria-pressed', repeat !== 'off');
-  $('#nRepeat').innerHTML = repeat === 'one' ? ICON.repeatOne : ICON.repeat;
-  $('#nRepeat').setAttribute('aria-label', { off: t('Repeat: off'), all: t('Repeat: whole queue'), one: t('Repeat: this song') }[repeat]);
+  for (const id of ['#pShuffle', '#nShuffle']) $(id).setAttribute('aria-pressed', shuffle);
+  for (const id of ['#pRepeat', '#nRepeat']) {
+    $(id).setAttribute('aria-pressed', repeat !== 'off');
+    $(id).innerHTML = repeat === 'one' ? ICON.repeatOne : ICON.repeat;
+    $(id).setAttribute('aria-label', { off: t('Repeat: off'), all: t('Repeat: whole queue'), one: t('Repeat: this song') }[repeat]);
+  }
 
   const upcoming = queue.map((id, i) => ({ song: find(id), i })).slice(qi + 1);
   $('#nQueue').replaceChildren(...upcoming.map(({ song, i }) => songRow(song, {
@@ -454,32 +458,58 @@ export function setupPlayer(published, visibleIds, { stream, count = true } = {}
     }
   });
 
-  $('#nPrev').innerHTML = ICON.prev;
-  $('#nNext').innerHTML = ICON.next;
-  $('#nShuffle').innerHTML = ICON.shuffle;
+  for (const p of ['#p', '#n']) {
+    $(p + 'Prev').innerHTML = ICON.prev;
+    $(p + 'Next').innerHTML = ICON.next;
+    $(p + 'Shuffle').innerHTML = ICON.shuffle;
+  }
+  $('.player [data-menu]').innerHTML = ICON.more;
+  $('#pLyrics').innerHTML = ICON.lyrics;
+  $('#pQueue').innerHTML = ICON.queue;
+  $('#pVolumeOpen').innerHTML = ICON.volume;
   for (const id of ['#pBtn', '#nPlay']) $(id).addEventListener('click', toggle);
   for (const id of ['#pPrev', '#nPrev']) $(id).addEventListener('click', previous);
   for (const id of ['#pNext', '#nNext']) $(id).addEventListener('click', next);
   for (const id of ['#seek', '#nSeek']) {
     $(id).addEventListener('change', (e) => seekTo((e.target.value / 1000) * audio.duration));
   }
-  $('#nShuffle').addEventListener('click', toggleShuffle);
-  $('#nRepeat').addEventListener('click', cycleRepeat);
-  $('#nSpeed').addEventListener('change', (e) => { audio.playbackRate = Number(e.target.value); });
+  for (const id of ['#pShuffle', '#nShuffle']) $(id).addEventListener('click', toggleShuffle);
+  for (const id of ['#pRepeat', '#nRepeat']) $(id).addEventListener('click', cycleRepeat);
+  for (const id of ['#pSpeed', '#nSpeed']) {
+    $(id).addEventListener('change', (e) => {
+      $('#pSpeed').value = $('#nSpeed').value = e.target.value;
+      audio.playbackRate = Number(e.target.value);
+    });
+  }
   $('#nClear').addEventListener('click', () => {
     queue.splice(qi + 1).forEach(dropFromBase);
     changed();
   });
   $('#pOpen').addEventListener('click', openNowPlaying);
+  // Testo e coda si aprono già al punto giusto della finestra.
+  $('#pLyrics').addEventListener('click', () => { openNowPlaying(); $('#nLyrics').scrollIntoView({ block: 'start' }); });
+  $('#pQueue').addEventListener('click', () => { openNowPlaying(); $('#nUpNext').scrollIntoView({ block: 'start' }); });
 
   restore();
-  $('#nVolume').value = audio.volume * 100;
-  $('#nVolume').addEventListener('input', (e) => { audio.volume = e.target.value / 100; });
-  $('#nVolume').addEventListener('change', remember);
+  for (const id of ['#pVolume', '#nVolume']) {
+    $(id).value = audio.volume * 100;
+    $(id).addEventListener('input', (e) => {
+      audio.volume = e.target.value / 100;
+      $('#pVolume').value = $('#nVolume').value = e.target.value;
+    });
+    $(id).addEventListener('change', remember);
+  }
+  // Sul telefono il volume compare toccando l'altoparlante e sparisce toccando altrove.
+  const openVolume = (open) => {
+    $('#pVolumeBox').toggleAttribute('data-open', open);
+    $('#pVolumeOpen').setAttribute('aria-expanded', open);
+  };
+  $('#pVolumeOpen').addEventListener('click', () => openVolume(!$('#pVolumeBox').hasAttribute('data-open')));
+  document.addEventListener('click', (e) => { if (!e.target.closest('#pVolumeOpen, #pVolumeBox')) openVolume(false); });
   // Su iPhone il volume si regola solo con i tasti: il comando non farebbe nulla.
   const probe = new Audio();
   probe.volume = 0.5;
-  $('#nVolumeBox').hidden = probe.volume !== 0.5;
+  $('#nVolumeBox').hidden = $('#pVolumeBox').hidden = $('#pVolumeOpen').hidden = probe.volume !== 0.5;
 
   if ('mediaSession' in navigator) {
     const actions = {

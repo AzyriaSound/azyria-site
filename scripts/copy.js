@@ -17,14 +17,14 @@ if (fs.existsSync(srcDir)) {
   });
 }
 
-// Il backoffice usa lo stesso player del catalogo: barra, "In riproduzione", playlist e menu del brano.
+// Il backoffice usa lo stesso player del catalogo: barra, "In riproduzione", scheda, playlist e menu del brano.
 const home = fs.readFileSync(path.join(srcDir, 'index.html'), 'utf8');
 const between = (from, to) => {
   const [start, end] = [home.indexOf(from), home.indexOf(to)];
   if (start < 0 || end < start) throw new Error(`In index.html mancano i commenti "${from}" e "${to}"`);
   return home.slice(start, end);
 };
-const player = between('<!-- Player fisso -->', '<!-- Modale scheda brano -->') + between('<!-- In riproduzione -->', '<!-- Carrello -->');
+const player = between('<!-- Player fisso', '<!-- Carrello -->');
 const admin = fs.readFileSync(path.join(srcDir, 'admin.html'), 'utf8');
 if (!admin.includes('<!-- PLAYER -->')) throw new Error('In admin.html manca il commento <!-- PLAYER -->');
 fs.writeFileSync(path.join(dist, 'admin.html'), admin.replace('<!-- PLAYER -->', () => player));

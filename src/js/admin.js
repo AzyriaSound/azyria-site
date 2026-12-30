@@ -8,6 +8,7 @@ import { el, ICON, toast } from './ui.js';
 import { translate } from './i18n.js';
 import { currentSong, playingSong, playList, setupPlayer, stopSong, toggleSong, updateSongs } from './player.js';
 import { setupLibrary, updateLibrary } from './library.js';
+import { closeSongCard, openSongCard, setupSongCard } from './song-card.js';
 import { driveReady, loadDrive, pickFromDrive } from './drive.js';
 import JSZip from './vendor/jszip.js';
 
@@ -423,16 +424,32 @@ let playerReady = false;
 
 function refreshPlayer() {
   if (playerReady) {
-    updateSongs(songs);
-    updateLibrary(songs);
+    updateSongs(playerSongs());
+    updateLibrary(playerSongs());
   } else {
     playerReady = true;
     translate($('#site-player'));
-    $('#songMenu [data-action=open]').textContent = 'Modifica il brano';
-    setupPlayer(songs, () => listOf('published'), { stream: (song) => songUrl(song, 'stream', song.stream_path), count: false });
-    setupLibrary(songs, openWiz);
+    setupPlayer(playerSongs(), () => listOf('published'), { stream: (song) => songUrl(song, 'stream', song.stream_path), count: false });
+    setupLibrary(playerSongs(), openSongCard);
+    setupSongCard({
+      find: (id) => playerSongs().find((s) => s.id === id),
+      play: (id) => playInList(id),
+      listIds: (song) => listOf(song.status),
+      download: paintEditButton,
+    });
   }
   loadLimboCovers();
+}
+
+// Come nel catalogo, i tag si vedono completi e nell'ordine del sito. L'elenco del backoffice resta com'è nel database.
+const playerSongs = () => songs.map((s) => ({ ...s, tags: songTags(s, allTags(songs)) }));
+
+// Al posto dei pulsanti d'acquisto, che qui non servono, la scheda porta alla modifica del brano.
+function paintEditButton(song, box) {
+  const button = el('button', 'w-full btn-accent btn py-3', 'Modifica il brano');
+  button.type = 'button';
+  button.addEventListener('click', () => { closeSongCard(); openWiz(song.id); });
+  box.replaceChildren(button);
 }
 
 // Le copertine nel Limbo sono private: serve un indirizzo temporaneo.
@@ -444,7 +461,9 @@ async function loadLimboCovers() {
   await Promise.all(covers.map(async (s) => {
     try { s.cover_url = await limboUrl(s.cover_path); } catch (err) { console.warn('Copertina non disponibile:', err); }
   }));
-  if (list === songs) updateSongs(songs);
+  if (list !== songs) return;
+  updateSongs(playerSongs());
+  updateLibrary(playerSongs());
 }
 
 // I brani di una sezione che si possono ascoltare, nell'ordine in cui si vedono.
@@ -457,8 +476,12 @@ function togglePreview(id) {
     toast('Questo brano non ha un file da ascoltare.');
     return;
   }
-  const ids = listOf(song.status);
-  playList(ids, ids.indexOf(id));
+  playInList(id);
+}
+
+function playInList(id) {
+  const ids = listOf(songs.find((s) => s.id === id).status);
+  if (ids.includes(id)) playList(ids, ids.indexOf(id));
 }
 
 // Nell'elenco il brano in corso ha il contorno giallo e il tasto pausa.

@@ -1,38 +1,37 @@
 // main.js — catalogo, scheda del brano e avvio della pagina
 import { fetchPublishedSongs, fetchPublicStats } from './api.js';
 import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './cart.js';
-import { createLyricsView } from './lyrics-view.js';
-import { t, tagName, tagNames } from './i18n.js';
+import { lang, t, tagName, tagNames } from './i18n.js';
 import { setupFilm } from './film.js';
-import { enqueue, markPlaying, onTime, openNowPlaying, playFromTime, playList, playNext, setupPlayer, toggleSong } from './player.js';
-import { openAddTo, paintLikes, setupLibrary } from './library.js';
+import { markPlaying, playList, setupPlayer, toggleSong } from './player.js';
+import { paintLikes, setupLibrary } from './library.js';
+import { openSongCard, setupSongCard } from './song-card.js';
 import { allTags, byName, categoryOf, songTags, usedCategories } from './tags.js';
 import { escapeHtml as esc } from './text.js';
-import { $, coverUrl, el, ICON, share, songLink } from './ui.js';
+import { $, coverUrl, el, ICON } from './ui.js';
 
 // --- Stato ---
 let allSongs = [];
 let visibleSongs = [];
 let activeTags = new Set();
 let openCategory = null; // categoria di filtri aperta
-let openedSong = null; // brano mostrato nella scheda
-let lyrics = null; // testo nella scheda del brano
+let order = 'newest'; // ordine del catalogo
 
 // --- Init ---
 async function init() {
   await loadCatalog();
-  setupPlayer(allSongs, () => visibleSongs.map((s) => s.id));
-  setupModal();
-  setupLibrary(allSongs, openModal);
+  setupPlayer(allSongs, visibleIds);
+  setupSongCard({ find: (id) => allSongs.find((s) => s.id === id), play: playFrom, listIds: visibleIds, download: paintDownload });
+  setupLibrary(allSongs, openSongCard);
   setupDonate();
   setupCart(allSongs);
   setupPlayAll();
   setupFilm();
   setupFilters();
   setupFilterArrows();
+  setupSort();
   loadStats();
   openSharedSong();
-  window.addEventListener('azyria:page', () => closeModal());
 }
 
 async function loadCatalog() {
@@ -42,13 +41,30 @@ async function loadCatalog() {
   applyFilter();
 }
 
+const visibleIds = () => visibleSongs.map((s) => s.id);
+
+// Anche la musica segue l'ordine scelto: il brano dopo è quello che si vede dopo.
+const byTitle = (a, b) => a.title.localeCompare(b.title, lang, { sensitivity: 'base', numeric: true });
+const byDate = (a, b) => new Date(a.published_at) - new Date(b.published_at);
+const ORDERS = {
+  newest: (a, b) => byDate(b, a),
+  oldest: byDate,
+  az: byTitle,
+  za: (a, b) => byTitle(b, a),
+};
+
+function setupSort() {
+  $('#sort').value = order; // Firefox, ricaricando, ricorda la scelta di prima
+  $('#sort').addEventListener('change', (e) => { order = e.target.value; applyFilter(); });
+}
+
 // Nella stessa categoria basta uno dei tag scelti; tra categorie diverse servono tutte: Rap o Trap, e Napoletano.
 function applyFilter() {
   const wanted = new Set([...activeTags].map(categoryOf));
   visibleSongs = allSongs.filter((song) => {
     const matched = new Set(song.tags.filter((tag) => activeTags.has(tag)).map(categoryOf));
     return matched.size === wanted.size;
-  });
+  }).sort(ORDERS[order]);
   renderFilters();
   renderCatalog();
 }
@@ -192,93 +208,30 @@ function renderCatalog() {
     const modalBtn = e.target.closest('.open-modal');
 
     if (modalBtn) {
-      openModal(modalBtn.dataset.id);
+      openSongCard(modalBtn.dataset.id);
       return;
     }
   };
 }
 
 function playFrom(id) {
-  const ids = visibleSongs.map(s => s.id);
+  const ids = visibleIds();
   if (ids.includes(id)) playList(ids, ids.indexOf(id));
   else playList([id]);
 }
 
 function playAll() {
-  playList(visibleSongs.map(s => s.id));
+  playList(visibleIds());
 }
 
-// --- Modale ---
-function setupModal() {
-  $('#mClose').addEventListener('click', closeModal);
-
-  $('#mPlay').addEventListener('click', () => {
-    if (!openedSong) return;
-    playFrom(openedSong.id);
-    becomePlayer();
-  });
-  $('#mNext').addEventListener('click', () => playNext(openedSong.id));
-  $('#mQueue').addEventListener('click', () => enqueue(openedSong.id));
-  $('#mAdd').addEventListener('click', () => openAddTo(openedSong));
-
-  $('#mShare').addEventListener('click', () => share(`${openedSong.title} · ${openedSong.artist}`, songLink(openedSong)));
-
-  lyrics = createLyricsView($('#mLyrics'), {
-    onSeek: (time) => {
-      const ids = visibleSongs.map(s => s.id);
-      playFromTime(openedSong, ids.includes(openedSong.id) ? ids : [openedSong.id], time);
-    },
-  });
-  // Il testo della scheda segue la musica quando suona proprio quel brano.
-  onTime((song, time) => lyrics.tick(song && song === openedSong ? time : -1));
-
-  // Una selezione di testo che finisce fuori dalla scheda non deve chiuderla.
-  let pressed = null;
-  $('#modal').addEventListener('pointerdown', (e) => { pressed = e.target; });
-  $('#modal').addEventListener('click', (e) => {
-    if (e.target === $('#modal') && pressed === $('#modal')) closeModal();
-  });
-
-  document.addEventListener('keydown', (e) => {
-    // Con una finestra aperta sopra la scheda, Esc chiude solo quella.
-    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeModal();
-  });
-}
-
-function openModal(id) {
-  const song = allSongs.find(s => s.id === id);
-
-  if (!song) return;
-
-  openedSong = song;
-
-  $('#mCover').src = coverUrl(song);
-  $('#mTitle').textContent = song.title;
-  $('#mTags').innerHTML = tagNames(song.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('');
-  $('#mStory').textContent = song.story || '—';
-
-  $('#mArtist').textContent = t('by {artist}', { artist: song.artist });
-  $('#mLyricsBox').hidden = !lyrics.show(song);
-  renderModalDownload(song);
-
-  $('#mLike').dataset.like = song.id;
-  paintLikes();
-
-  $('#modal').classList.remove('hidden');
-  document.body.style.overflow = 'hidden';
-}
-
-// La scheda si trasforma nel player: dove il browser lo permette, la copertina si sposta al suo posto.
-function becomePlayer() {
-  const swap = () => { closeModal(); openNowPlaying(); };
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    swap();
-    return;
-  }
-  document.documentElement.classList.add('morph');
-  const transition = document.startViewTransition(swap);
-  transition.ready.catch(() => {}); // senza animazione il cambio avviene comunque
-  transition.finished.finally(() => document.documentElement.classList.remove('morph'));
+// In fondo alla scheda di un brano: i pulsanti per comprarlo o scaricarlo.
+function paintDownload(song, box) {
+  const style = 'w-full font-bold rounded-full py-3 active:scale-95 transition';
+  box.innerHTML = [
+    song.master_path && cartButton('download', song.id, `${style} bg-[var(--accent)] text-black`),
+    song.instrumental_path && cartButton('strumentale', song.id, `${style} bg-[var(--card2)] mt-2`),
+  ].filter(Boolean).join('');
+  paintCartButtons();
 }
 
 // Link condiviso: /brano/nome-del-brano apre la scheda (i primi link erano /?brano=...).
@@ -288,21 +241,7 @@ function openSharedSong() {
   if (!key) return;
   history.replaceState(null, '', '/');
   const song = allSongs.find(s => s.slug === key || s.id === key);
-  if (song) openModal(song.id);
-}
-
-function closeModal() {
-  $('#modal').classList.add('hidden');
-  document.body.style.overflow = '';
-}
-
-function renderModalDownload(song) {
-  const style = 'w-full font-bold rounded-full py-3 active:scale-95 transition';
-  $('#mDl').innerHTML = [
-    song.master_path && cartButton('download', song.id, `${style} bg-[var(--accent)] text-black`),
-    song.instrumental_path && cartButton('strumentale', song.id, `${style} bg-[var(--card2)] mt-2`),
-  ].filter(Boolean).join('');
-  paintCartButtons();
+  if (song) openSongCard(song.id);
 }
 
 // --- Donazioni: mettono il prodotto nel carrello e lo aprono ---

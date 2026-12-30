@@ -193,6 +193,13 @@ function withoutStrayScripts(texts) {
   return Object.fromEntries(Object.entries(texts).filter(([, line]) => !strays.some((script) => line.match(script))));
 }
 
+async function knownTexts(prefix, list, env) {
+  const { keys } = await env.TRANSLATIONS.list({ prefix });
+  const versions = await Promise.all(keys.map((key) => env.TRANSLATIONS.get(key.name, 'json')));
+  const all = Object.assign({}, ...versions);
+  return Object.fromEntries(list.filter((text) => all[text]).map((text) => [text, all[text]]));
+}
+
 async function siteTexts(to, name, url, env, ctx) {
   if (!AUTOMATIC_LANGUAGES.includes(to)) return json({ error: 'Lingua non disponibile' }, 404);
   const file = await env.ASSETS.fetch(new URL(`/texts/${name}.json`, url));
@@ -202,12 +209,21 @@ async function siteTexts(to, name, url, env, ctx) {
   const saved = `sito/${to}/${name}/${await fingerprint(`${MODEL}\n${list.join('\n')}`)}`;
   let texts = await env.TRANSLATIONS.get(saved, 'json');
   if (!texts) {
-    const work = translateAll(list, 'en', to, env, { intro: SITE, size: SITE_TEXTS[name] }).then(async (lines) => {
+    // Quando la build cambia qualche testo si traducono solo quelli nuovi: gli altri si riprendono dalle versioni salvate.
+    const known = await knownTexts(`sito/${to}/${name}/`, list, env);
+    const missing = list.filter((text) => !known[text]);
+    const work = translateAll(missing, 'en', to, env, { intro: SITE, size: SITE_TEXTS[name] }).then(async (lines) => {
       // Una riga mancante o con un segnaposto rovinato resta in inglese.
-      const good = Object.fromEntries(list.map((text, i) => [text, lines[i]])
+      const good = Object.fromEntries(missing.map((text, i) => [text, lines[i]])
         .filter(([text, line]) => line && placeholders(text) === placeholders(line)));
-      await env.TRANSLATIONS.put(saved, JSON.stringify(good));
-      return good;
+      const all = { ...known, ...good };
+      await env.TRANSLATIONS.put(saved, JSON.stringify(all));
+      return all;
+    }).catch((err) => {
+      // Traduttore fermo, per esempio a quota finita: intanto si usano le frasi già pronte e si riprova alla prossima visita.
+      if (!Object.keys(known).length) throw err;
+      console.error('Testi nuovi non tradotti:', err.message);
+      return known;
     });
     ctx.waitUntil(work.catch(() => {}));
     texts = await work;

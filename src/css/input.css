@@ -19,7 +19,7 @@ body {
   font-family: var(--font);
   background: var(--bg);
   color: #fff;
-  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--bar) + 12px + env(safe-area-inset-bottom));
 }
 
 input[type=range] {

@@ -1,6 +1,10 @@
 /* components.css — l'aspetto di pulsanti, schede, finestre e righe.
    Le pagine e i file JavaScript usano solo questi nomi: qui si cambia la forma, non il funzionamento.
    Attenzione: i nomi che iniziano con # (id) servono al funzionamento e non vanno rinominati. */
+/* Altezza della barra del player: lo spazio lasciato in fondo alle pagine. */
+:root { --bar: 131px; }
+@media (width >= 64rem) { :root { --bar: 84px; } }
+
 @layer components {
   /* --- Testata e pagine --- */
   /* Sul telefono: logo e lingua sopra, voci del menu sotto. */
@@ -70,6 +74,8 @@
   .song.playing::before { left: 16px; }
   .song.playing::after { right: 16px; transform: scaleX(-1); }
 
+  .sort { @apply flex items-center justify-end gap-2 mt-3 text-sm text-zinc-400; }
+
   /* --- Riquadri --- */
   .panel { @apply rounded-2xl p-5 sm:p-6; background: var(--card); }
   .panel-violet { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--violet) 55%, transparent); }
@@ -93,7 +99,29 @@
   .select { @apply text-white rounded-lg p-2; background: var(--card2); }
 
   /* --- Player fisso in basso --- */
-  .player { @apply fixed bottom-0 inset-x-0 z-30; background: #1b162af5; border-top: 2px solid var(--accent); }
+  .player { @apply fixed bottom-0 inset-x-0 z-30; background: #1b162af5; border-top: 2px solid var(--accent); padding-bottom: env(safe-area-inset-bottom); }
+  /* Telefono: brano, comandi, avanzamento uno sotto l'altro. Schermo largo: tutto su una riga. */
+  .bar { @apply max-w-xl lg:max-w-6xl mx-auto px-3 py-2 grid items-center gap-x-2 lg:gap-x-6; grid-template: "song song" auto "controls extra" auto "time time" auto / auto auto; }
+  .bar-song { @apply flex items-center gap-1 min-w-0; grid-area: song; }
+  .bar-controls { @apply flex items-center lg:justify-center lg:gap-3; grid-area: controls; }
+  .bar-extra { @apply relative flex items-center justify-end; grid-area: extra; }
+  .bar-time { @apply flex items-center gap-2 mt-1 text-[11px] text-zinc-400 tabular-nums; grid-area: time; }
+  .bar-btn { @apply shrink-0 p-[5px] text-zinc-300 active:scale-90 transition disabled:opacity-40; }
+  .bar .play-round { @apply w-11 h-11 mx-0.5; }
+  .bar-about { @apply flex items-center gap-2 min-w-0; }
+  .bar-tags { @apply flex gap-1 min-w-0 overflow-hidden; mask-image: linear-gradient(to right, #000 85%, transparent); }
+  [dir=rtl] .bar-tags { mask-image: linear-gradient(to left, #000 85%, transparent); }
+  .bar-tags .tag { @apply shrink-0; }
+  .bar-speed { @apply text-xs font-bold text-center text-zinc-300 rounded-lg py-1.5 w-11 cursor-pointer; appearance: none; background: var(--card2); }
+  .bar-speed option { background: var(--card2); }
+  .bar-volume { @apply hidden lg:flex items-center w-24 ml-2; }
+  .bar-volume[data-open] { @apply flex max-lg:absolute max-lg:right-0 max-lg:bottom-full max-lg:mb-2 max-lg:w-44 max-lg:p-4 max-lg:rounded-xl; }
+  @media (width < 64rem) { .bar-volume[data-open] { background: var(--card2); } }
+  @media (width >= 64rem) {
+    .bar { grid-template: "song controls extra" auto "song time extra" auto / minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); }
+    #pVolumeOpen { display: none; }
+  }
+  @media (width < 22rem) { .bar-btn { padding: 3px; } }
 
   /* --- Azyria, sul viola del filmato: striscia in home e apertura della pagina Bio --- */
   .bio-hero { background: var(--violet); color: var(--ink); }

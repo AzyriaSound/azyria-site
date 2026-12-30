@@ -53,6 +53,10 @@
       <div><h2 id="h-brani" class="title">The music</h2><p id="count" class="note"></p></div>
       <button type="button" class="play-all btn btn-dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg> Play all</button>
     </div>
+    <label class="sort">Sort by <select id="sort" class="select">
+      <option value="newest" selected>Newest first</option><option value="oldest">Oldest first</option>
+      <option value="az">From A to Z</option><option value="za">From Z to A</option>
+    </select></label>
     <div id="filterBox">
     <div class="flex items-center gap-2 mt-4">
       <!-- Le frecce compaiono solo con il mouse e solo se le categorie non ci stanno tutte: con il dito si scorre. -->
@@ -173,19 +177,32 @@
 </footer>
 </div>
 
-<!-- Player fisso -->
-<div class="player" style="padding-bottom:env(safe-area-inset-bottom)">
-  <div class="max-w-4xl mx-auto px-3 py-2">
-    <div class="flex items-center gap-3">
+<!-- Player fisso: anche ridotto ha tutti i comandi della finestra "In riproduzione". Il backoffice usa questa stessa barra. -->
+<div class="player">
+  <div class="bar">
+    <div class="bar-song">
       <button id="pOpen" type="button" aria-label="Open the player and queue" class="row-main">
         <img id="pCover" src="/favicon.svg" alt="" class="w-12 h-12 rounded-lg bg-zinc-800 shrink-0 object-cover">
-        <span class="min-w-0"><span id="pTitle" class="block font-bold truncate">Pick a song</span><span id="pSub" class="block note truncate">Azyria</span></span>
+        <span class="min-w-0 flex-1"><span id="pTitle" class="block font-bold truncate">Pick a song</span><span class="bar-about"><span id="pSub" class="note shrink-0">Azyria</span><span id="pTags" class="bar-tags"></span></span></span>
       </button>
-      <button id="pPrev" aria-label="Previous song" class="p-2"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg></button>
-      <button id="pBtn" aria-label="Play" class="play-round"></button>
-      <button id="pNext" aria-label="Next song" class="p-2"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+      <button type="button" data-like="" class="bar-btn accent-text"></button>
+      <button type="button" data-menu="" aria-label="More actions" class="bar-btn"></button>
     </div>
-    <div class="flex items-center gap-2 mt-2 text-[11px] text-zinc-400 tabular-nums">
+    <div class="bar-controls">
+      <button id="pShuffle" type="button" aria-label="Shuffle" class="bar-btn toggle"></button>
+      <button id="pPrev" type="button" aria-label="Previous song" class="bar-btn"></button>
+      <button id="pBtn" type="button" aria-label="Play" class="play-round"></button>
+      <button id="pNext" type="button" aria-label="Next song" class="bar-btn"></button>
+      <button id="pRepeat" type="button" class="bar-btn toggle"></button>
+    </div>
+    <div class="bar-extra">
+      <select id="pSpeed" aria-label="Speed" class="bar-speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
+      <button id="pLyrics" type="button" aria-label="Song lyrics" class="bar-btn"></button>
+      <button id="pQueue" type="button" aria-label="Up next" class="bar-btn"></button>
+      <button id="pVolumeOpen" type="button" aria-label="Volume" aria-expanded="false" aria-controls="pVolumeBox" class="bar-btn"></button>
+      <span id="pVolumeBox" class="bar-volume"><input id="pVolume" type="range" min="0" max="100" aria-label="Volume"></span>
+    </div>
+    <div class="bar-time">
       <span id="tNow" class="w-9 text-right">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Progress"><span id="tDur" class="w-9">0:00</span>
     </div>
   </div>
@@ -249,7 +266,7 @@
     <div id="nStoryBox" class="mt-4 story">
       <h3 class="story-title">Story &amp; inspiration</h3><p id="nStory" class="story-text break-words"></p>
     </div>
-    <div class="flex items-center justify-between mt-6"><h3 class="font-bold">Up next</h3><button id="nClear" type="button" class="chip active:scale-95">Clear</button></div>
+    <div id="nUpNext" class="flex items-center justify-between mt-6"><h3 class="font-bold">Up next</h3><button id="nClear" type="button" class="chip active:scale-95">Clear</button></div>
     <ul id="nQueue" class="mt-1"></ul>
     <p id="nQueueEmpty" class="muted mt-2">Nothing else in the queue.</p>
     </div>
@@ -294,10 +311,10 @@
   </form>
 </dialog>
 
-<p id="toast" popover="manual" role="status" class="m-0 mx-auto inset-x-0 top-auto w-fit max-w-[90vw] btn-light font-medium rounded-full px-5 py-3 text-sm shadow-lg" style="position:fixed;bottom:calc(120px + env(safe-area-inset-bottom))"></p>
+<p id="toast" popover="manual" role="status" class="m-0 mx-auto inset-x-0 top-auto w-fit max-w-[90vw] btn-light font-medium rounded-full px-5 py-3 text-sm shadow-lg" style="position:fixed;bottom:calc(var(--bar) + 24px + env(safe-area-inset-bottom))"></p>
 
 <!-- Carrello -->
-<button id="cartOpen" type="button" hidden class="fixed right-4 z-30 btn-violet btn px-5 py-3 text-sm shadow-xl" style="bottom:calc(104px + env(safe-area-inset-bottom))"><span id="cartOpenText"></span></button>
+<button id="cartOpen" type="button" hidden class="fixed right-4 z-30 btn-violet btn px-5 py-3 text-sm shadow-xl" style="bottom:calc(var(--bar) + 8px + env(safe-area-inset-bottom))"><span id="cartOpenText"></span></button>
 
 <dialog id="cart" aria-labelledby="cartTitle" class="up sheet sheet-cart" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
   <div class="flex justify-between items-center">
