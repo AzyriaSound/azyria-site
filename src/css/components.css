@@ -3,15 +3,24 @@
    Attenzione: i nomi che iniziano con # (id) servono al funzionamento e non vanno rinominati. */
 @layer components {
   /* --- Testata e pagine --- */
-  .topbar { @apply max-w-6xl mx-auto px-4 pb-3 flex items-center justify-between gap-3; padding-top: calc(.75rem + env(safe-area-inset-top)); }
+  /* Sul telefono: logo e lingua sopra, voci del menu sotto. */
+  .topbar { @apply relative flex-wrap md:flex-nowrap max-w-6xl mx-auto px-4 pb-3 flex items-center justify-between gap-3; padding-top: calc(.75rem + env(safe-area-inset-top)); }
   .logo { @apply shrink-0 rounded-lg; }
   .logo img { @apply h-11 sm:h-16 w-auto; }
-  .site-nav { @apply flex items-center gap-0 sm:gap-3 text-sm sm:text-base font-medium; }
-  .site-nav a { @apply px-1.5 sm:px-2 py-3 whitespace-nowrap; }
-  .site-nav .nav-music { @apply hidden sm:inline; }
+  .site-nav { @apply w-full md:w-auto flex flex-wrap items-center gap-x-1 gap-y-2 md:gap-3 text-base font-medium; }
+  .site-nav a { @apply px-2.5 sm:px-2 py-2 sm:py-3 whitespace-nowrap; }
   .site-nav a:hover { color: var(--accent); }
-  .language select { @apply rounded-full pl-3 pr-2 py-2 text-sm cursor-pointer max-w-22 sm:max-w-none; background: var(--card2); }
-  .language { @apply relative; }
+  /* La voce della pagina aperta: gialla, con le orecchie come il brano che suona. */
+  .site-nav a[aria-current] { @apply relative rounded-xl px-4 py-2; background: var(--accent); color: var(--ink); }
+  .site-nav a[aria-current]::before, .site-nav a[aria-current]::after {
+    content: ''; position: absolute; top: -9px; width: 18px; height: 10px; background: var(--accent);
+    clip-path: path('M0 10 C1 6.4 2.3 2.7 3.6 .9 C4.5 -.4 6.3 0 7.2 .9 C11.7 3.6 15.3 6.8 18 10 Z');
+  }
+  .site-nav a[aria-current]::before { left: 7px; }
+  .site-nav a[aria-current]::after { right: 7px; transform: scaleX(-1); }
+  .language select { @apply rounded-full pl-3 pr-2 py-2 text-sm cursor-pointer max-w-40 sm:max-w-none; background: var(--card2); }
+  .language { @apply absolute end-4; top: calc(.85rem + env(safe-area-inset-top)); }
+  @media (width >= 48rem) { .language { position: relative; inset: auto; } }
   .language-note { @apply absolute right-0 top-full mt-2 z-40 w-56 rounded-xl p-3 text-sm; background: #fff; color: var(--ink); }
   .page { @apply max-w-6xl mx-auto px-4; }
   .page-title { @apply flex items-center justify-between gap-3 py-6; }
