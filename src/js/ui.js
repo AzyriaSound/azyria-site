@@ -1,4 +1,5 @@
 // ui.js — piccoli elementi comuni a player, playlist e condivisione
+import { t } from './i18n.js';
 import { publicUrl } from './api.js';
 
 export const $ = (sel) => document.querySelector(sel);
@@ -46,7 +47,7 @@ export function songRow(song, { onPlay, playing = false, buttons = [] }) {
   const li = el('li', 'row');
   const main = el('button', 'row-main');
   main.type = 'button';
-  main.setAttribute('aria-label', `Riproduci ${song.title}`);
+  main.setAttribute('aria-label', t('Play {title}', { title: song.title }));
   main.addEventListener('click', onPlay);
   const img = el('img', 'thumb');
   img.alt = '';
@@ -120,9 +121,9 @@ export async function share(title, url) {
   }
   try {
     await navigator.clipboard.writeText(url);
-    toast('Link copiato');
+    toast(t('Link copied'));
   } catch {
-    prompt('Copia il link:', url);
+    prompt(t('Copy the link:'), url);
   }
 }
 

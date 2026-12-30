@@ -1,16 +1,17 @@
 // account.js — accesso di chi compra e download dei brani acquistati
+import { locale, serverText, t } from './i18n.js';
 import { supabase, publicUrl } from './api.js';
 
 const $ = (sel) => document.querySelector(sel);
-const fmtDate = (iso) => new Date(iso).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtDate = (iso) => new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
 
 let currentUserId = null;
 
 async function invoke(name, body) {
   const { data, error } = await supabase.functions.invoke(name, { body });
   if (!error) return data;
-  let message = 'Servizio non disponibile, riprova tra poco.';
-  try { message = (await error.context.json()).error || message; } catch { /* risposta non JSON */ }
+  let message = t('The service isn’t available right now. Try again shortly.');
+  try { message = serverText((await error.context.json()).error, message); } catch { /* risposta non JSON */ }
   throw new Error(message);
 }
 
@@ -22,7 +23,7 @@ $('#login-form').addEventListener('submit', async (e) => {
   const email = $('#email').value.trim();
 
   button.disabled = true;
-  status.textContent = 'Invio in corso...';
+  status.textContent = t('Sending…');
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: `${location.origin}/account.html` },
@@ -31,12 +32,12 @@ $('#login-form').addEventListener('submit', async (e) => {
 
   if (error) {
     status.textContent = error.status === 429
-      ? 'Troppi tentativi. Aspetta qualche minuto e riprova.'
-      : 'Non riusciamo a inviare il link. Controlla l’email e riprova.';
+      ? t('Too many attempts. Wait a few minutes and try again.')
+      : t('We couldn’t send the link. Check the email address and try again.');
     console.warn('Accesso non riuscito:', error);
     return;
   }
-  status.textContent = `Ti abbiamo inviato un link a ${email}. Aprilo per entrare; controlla anche lo spam.`;
+  status.textContent = t('We’ve sent a link to {email}. Open it to sign in, and check your spam folder too.', { email });
 });
 
 $('#logout').addEventListener('click', () => supabase.auth.signOut({ scope: 'local' }));
@@ -58,14 +59,14 @@ function songRow(song) {
   title.textContent = song.title;
   const date = document.createElement('p');
   date.className = 'note';
-  date.textContent = `Acquistato il ${fmtDate(song.purchased_at)}`;
+  date.textContent = t('Bought on {date}', { date: fmtDate(song.purchased_at) });
   text.append(title, date);
 
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'shrink-0 btn-accent btn px-4 py-2 text-sm';
-  button.textContent = 'Scarica';
-  button.setAttribute('aria-label', `Scarica ${song.title}`);
+  button.textContent = t('Download');
+  button.setAttribute('aria-label', t('Download {title}', { title: song.title }));
   button.addEventListener('click', async () => {
     button.disabled = true;
     $('#purchases-status').textContent = '';
@@ -88,19 +89,19 @@ function customRow(order) {
   li.className = 'list-card justify-between';
   const text = document.createElement('p');
   text.className = 'text-sm';
-  text.textContent = `Canzone su misura del ${fmtDate(order.purchased_at)}`;
+  text.textContent = t('Custom song, {date}', { date: fmtDate(order.purchased_at) });
   li.append(text);
 
   if (order.sent) {
     const tag = document.createElement('span');
     tag.className = 'tag shrink-0';
-    tag.textContent = 'Richiesta inviata';
+    tag.textContent = t('Request sent');
     li.append(tag);
   } else {
     const link = document.createElement('a');
     link.className = 'chip shrink-0';
     link.href = `/grazie.html?session_id=${encodeURIComponent(order.sessionId)}`;
-    link.textContent = 'Descrivi la canzone';
+    link.textContent = t('Describe the song');
     li.append(link);
   }
   return li;
@@ -108,7 +109,7 @@ function customRow(order) {
 
 async function loadPurchases() {
   const status = $('#purchases-status');
-  status.textContent = 'Caricamento...';
+  status.textContent = t('Loading…');
   try {
     const { songs, custom } = await invoke('my-purchases', {});
     $('#songs').replaceChildren(...songs.map(songRow));
@@ -141,7 +142,7 @@ function render(session) {
 
 // Link scaduto o già usato: Supabase riporta l'errore nell'indirizzo.
 if (new URLSearchParams(location.hash.slice(1)).has('error')) {
-  $('#login-status').textContent = 'Il link è scaduto o è già stato usato. Richiedine uno nuovo.';
+  $('#login-status').textContent = t('This link has expired or has already been used. Ask for a new one.');
   history.replaceState(null, '', location.pathname);
 }
 

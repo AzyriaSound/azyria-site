@@ -1,8 +1,23 @@
-/* theme.css — i colori del sito pubblico. Cambiando questi valori cambia tutto il sito. */
+/* theme.css — colori e caratteri del sito pubblico, presi dal logo e dal filmato di KIKI.
+   Cambiando questi valori cambia tutto il sito. Il backoffice non li usa: ha admin.css. */
 :root {
-  --bg: #0e0e12;
-  --card: #18181f;
-  --card2: #22222c;
-  --accent: #1ed760;
-  --violet: #8b5cf6;
+  --bg: #0e0b14;        /* nero del gatto: sfondo */
+  --card: #1b162a;      /* schede e finestre */
+  --card2: #2c2543;     /* pulsanti e campi sopra le schede */
+  --line: #3a3157;      /* bordi e separatori */
+  --accent: #ffd92e;    /* giallo KIKI */
+  --violet: #9f86fb;    /* viola della città nel filmato */
+  --ink: #0e0b14;       /* testo sopra giallo e viola */
+  --font: 'Poppins', system-ui, sans-serif;
+}
+
+/* I grigi e i viola usati nelle pagine, con una punta del viola del marchio. */
+@theme {
+  --color-zinc-200: #ebe6fa;
+  --color-zinc-300: #d6cfec;
+  --color-zinc-400: #b4abcf;
+  --color-zinc-500: #978db5;
+  --color-zinc-800: #2c2543;
+  --color-violet-300: #c4b4ff;
+  --color-violet-500: #9f86fb;
 }

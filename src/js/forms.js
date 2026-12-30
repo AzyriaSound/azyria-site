@@ -1,4 +1,5 @@
 // forms.js — newsletter e richieste per eventi
+import { lang, serverText, t } from './i18n.js';
 import { fetchEventTypes, fetchPhonePrefixes, supabase } from './api.js';
 import { TURNSTILE_SITE_KEY } from './config.js';
 
@@ -25,16 +26,16 @@ document.querySelectorAll('.contact-form').forEach((form) => {
     const { 'cf-turnstile-response': turnstileToken, ...data } = fields;
 
     button.disabled = true;
-    show(status, 'Invio in corso...');
+    show(status, t('Sending…'));
     const { error } = await supabase.functions.invoke('contact', {
-      body: { ...data, form: form.dataset.form, consent: fields.consent === 'on', turnstileToken },
+      body: { ...data, form: form.dataset.form, lang, consent: fields.consent === 'on', turnstileToken },
     });
     button.disabled = false;
     window.turnstile?.reset(form.querySelector('.cf-turnstile'));
 
     if (error) {
-      let message = 'Invio non riuscito, riprova più tardi.';
-      try { message = (await error.context.json()).error || message; } catch { /* risposta non JSON */ }
+      let message = t('Couldn’t send it. Try again later.');
+      try { message = serverText((await error.context.json()).error, message); } catch { /* risposta non JSON */ }
       show(status, message, true);
       return;
     }
@@ -43,16 +44,38 @@ document.querySelectorAll('.contact-form').forEach((form) => {
   });
 });
 
+// Nel database i nomi dei Paesi sono in italiano: il browser conosce quelli nelle altre lingue.
+function countryName(name) {
+  if (lang === 'it') return name;
+  try {
+    const [italian, local] = ['it', lang].map((code) => new Intl.DisplayNames([code], { type: 'region', fallback: 'none' }));
+    const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+    const code = letters.flatMap((a) => letters.map((b) => a + b)).find((pair) => italian.of(pair) === name);
+    return (code && local.of(code)) || name;
+  } catch {
+    return name;
+  }
+}
+
+// Nomi inglesi dei tipi di evento. Quelli aggiunti dal backoffice si vedono come sono scritti là.
+const EVENT_TYPES = {
+  'AI rave, party a tema': 'AI rave, themed party',
+  'Lavoro, Wellness': 'Work, wellness',
+  'Con amore': 'With love',
+  'Viaggio spirituale, rilassamento, meditazione': 'Spiritual journey, relaxation, meditation',
+  'Solo per me': 'Just for me',
+};
+
 // Prefissi telefonici: la prima voce è quella proposta.
 fetchPhonePrefixes().then((prefixes) => {
   if (!prefixes.length) return;
   document.querySelector('#evPre').replaceChildren(
-    ...prefixes.map(({ country, prefix }) => new Option(`${country} ${prefix}`, prefix)));
+    ...prefixes.map(({ country, prefix }) => new Option(`${countryName(country)} ${prefix}`, prefix)));
 }).catch((err) => console.warn('Prefissi non disponibili:', err));
 
 // Tipi di evento: l'elenco si modifica dal backoffice.
 fetchEventTypes().then((types) => {
-  if (types.length) document.querySelector('#evT').replaceChildren(...types.map((name) => new Option(name)));
+  if (types.length) document.querySelector('#evT').replaceChildren(...types.map((name) => new Option(t(EVENT_TYPES[name] ?? name), name)));
 }).catch((err) => console.warn('Tipi di evento non disponibili:', err));
 
 if (TURNSTILE_SITE_KEY) {
@@ -64,6 +87,6 @@ if (TURNSTILE_SITE_KEY) {
 
 // Ritorno dal link di conferma inviato da Brevo
 if (new URLSearchParams(location.search).get('iscrizione') === 'confermata') {
-  show(document.querySelector('[data-form=newsletter] .form-status'), 'Iscrizione confermata. Grazie, ora fai parte della community!');
+  show(document.querySelector('[data-form=newsletter] .form-status'), t('Subscription confirmed. Thank you, you’re part of the community now!'));
   history.replaceState(null, '', '/#community');
 }

@@ -1,7 +1,7 @@
 // player.js — riproduzione, coda, casuale, ripetizione e schermata "In riproduzione"
 import { publicUrl, supabase } from './api.js';
 import { createLyricsView } from './lyrics-view.js';
-import { tagLabels } from './tags.js';
+import { t, tagNames } from './i18n.js';
 import { $, coverUrl, el, fmt, ICON, iconButton, readStore, setupDialog, show, songRow, toast, writeStore } from './ui.js';
 
 const STORE = 'azyria_player';
@@ -105,7 +105,7 @@ export function playNext(id) {
   const here = base.indexOf(queue[qi]);
   queue.splice(qi + 1, 0, id);
   base.splice(here + 1, 0, id);
-  toast('Suonerà dopo questo brano');
+  toast(t('It will play after this song'));
   changed();
 }
 
@@ -113,7 +113,7 @@ export function enqueue(id) {
   if (qi < 0) { playList([id]); return; }
   queue.push(id);
   base.push(id);
-  toast('Aggiunto alla coda');
+  toast(t('Added to the queue'));
   changed();
 }
 
@@ -146,13 +146,13 @@ function toggleShuffle() {
       qi = Math.max(0, base.indexOf(id));
     }
   }
-  toast(shuffle ? 'Riproduzione casuale attiva' : 'Riproduzione in ordine');
+  toast(shuffle ? t('Shuffle on') : t('Playing in order'));
   changed();
 }
 
 function cycleRepeat() {
   repeat = { off: 'all', all: 'one', one: 'off' }[repeat];
-  toast({ off: 'Ripetizione spenta', all: 'Ripeti tutta la coda', one: 'Ripeti questo brano' }[repeat]);
+  toast({ off: t('Repeat off'), all: t('Repeating the whole queue'), one: t('Repeating this song') }[repeat]);
   changed();
 }
 
@@ -244,7 +244,7 @@ function paintPlaying() {
   const playing = !audio.paused;
   for (const id of ['#pBtn', '#nPlay']) {
     $(id).innerHTML = playing ? ICON.pause : ICON.play;
-    $(id).setAttribute('aria-label', playing ? 'Pausa' : 'Play');
+    $(id).setAttribute('aria-label', t(playing ? 'Pause' : 'Play'));
   }
   paintCovers();
 }
@@ -255,7 +255,7 @@ function paintCovers() {
   document.querySelectorAll('#catalog .play-cover').forEach((cover) => {
     const { id } = cover.dataset;
     cover.querySelector('.play-icon').innerHTML = id === playingId ? ICON.pause : ICON.play;
-    cover.setAttribute('aria-label', `${id === playingId ? 'Metti in pausa' : 'Riproduci'} ${find(id)?.title ?? ''}`.trim());
+    cover.setAttribute('aria-label', t(id === playingId ? 'Pause {title}' : 'Play {title}', { title: find(id)?.title ?? '' }));
   });
 }
 
@@ -277,9 +277,9 @@ function paintSong() {
   $('#nBody').hidden = !song;
   if (!song) return;
   $('#pTitle').textContent = $('#nTitle').textContent = song.title;
-  $('#pSub').textContent = [song.artist, ...tagLabels(song.tags)].join(' · ');
-  $('#nArtist').textContent = `di ${song.artist}`;
-  $('#nTags').replaceChildren(...tagLabels(song.tags).map((tag) => el('span', 'tag', tag)));
+  $('#pSub').textContent = [song.artist, ...tagNames(song.tags)].join(' · ');
+  $('#nArtist').textContent = t('by {artist}', { artist: song.artist });
+  $('#nTags').replaceChildren(...tagNames(song.tags).map((tag) => el('span', 'tag', tag)));
   $('#nStory').textContent = song.story ?? '';
   $('#nStoryBox').hidden = !song.story;
   lyrics.show(song);
@@ -292,7 +292,7 @@ function paintSong() {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: song.title,
       artist: song.artist,
-      album: 'Note Sintetiche',
+      album: 'KIKI – Slopify the Air',
       artwork: song.cover_path ? [{ src: coverUrl(song) }] : [],
     });
   }
@@ -302,14 +302,14 @@ function paintQueue() {
   $('#nShuffle').setAttribute('aria-pressed', shuffle);
   $('#nRepeat').setAttribute('aria-pressed', repeat !== 'off');
   $('#nRepeat').innerHTML = repeat === 'one' ? ICON.repeatOne : ICON.repeat;
-  $('#nRepeat').setAttribute('aria-label', { off: 'Ripeti: spento', all: 'Ripeti: tutta la coda', one: 'Ripeti: questo brano' }[repeat]);
+  $('#nRepeat').setAttribute('aria-label', { off: t('Repeat: off'), all: t('Repeat: whole queue'), one: t('Repeat: this song') }[repeat]);
 
   const upcoming = queue.map((id, i) => ({ song: find(id), i })).slice(qi + 1);
   $('#nQueue').replaceChildren(...upcoming.map(({ song, i }) => songRow(song, {
     onPlay: () => playAt(i),
     buttons: [
-      ...(i > qi + 1 ? [iconButton('up', `Sposta prima ${song.title}`, () => moveUp(i))] : []),
-      iconButton('remove', `Togli dalla coda ${song.title}`, () => removeAt(i)),
+      ...(i > qi + 1 ? [iconButton('up', t('Move up {title}', { title: song.title }), () => moveUp(i))] : []),
+      iconButton('remove', t('Remove {title} from the queue', { title: song.title }), () => removeAt(i)),
     ],
   })));
   $('#nQueueEmpty').hidden = upcoming.length > 0;
@@ -335,6 +335,8 @@ export function playFromTime(song, ids, time) {
   if (audio.readyState) seekTo(time);
   else resumeAt = time;
 }
+
+export const pauseSong = () => audio?.pause();
 
 export function openNowPlaying() {
   show($('#now'));
@@ -362,7 +364,7 @@ export function setupPlayer(published, visibleIds) {
     onSeek: (time) => { seekTo(time); if (audio.paused) start(); },
   });
 
-  audio.addEventListener('play', paintPlaying);
+  audio.addEventListener('play', () => { paintPlaying(); window.dispatchEvent(new CustomEvent('azyria:play')); });
   audio.addEventListener('pause', () => { paintPlaying(); remember(); });
   audio.addEventListener('seeking', () => { listen.lastTime = null; });
   audio.addEventListener('ended', onEnded);

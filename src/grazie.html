@@ -1,42 +1,48 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Grazie — Note Sintetiche</title>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <title>Thank you — KIKI</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/img/icon-180.png">
+  <meta name="theme-color" content="#0e0b14">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <header class="topbar" style="padding-top:calc(1.5rem + env(safe-area-inset-top))">
-    <div>
-      <p class="eyebrow"><a href="/" class="home-link">Azyria · Note Sintetiche</a></p>
-      <h1 class="site-title">Grazie!</h1>
-    </div>
-    <a href="/" class="chip shrink-0">← Sito</a>
-  </header>
+<header class="topbar">
+  <a href="/" class="logo"><img src="/img/kiki-logo.svg" alt="KIKI – Slopify the Air" width="1482" height="588"></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="/#music" class="nav-music">Music</a>
+    <a href="/bio.html">Bio</a>
+    <a href="/account.html">My songs</a>
+    <label class="language"><span class="sr-only">Site language</span><select data-language></select></label>
+  </nav>
+</header>
+  <div class="page page-title"><h1>Thank you!</h1></div>
 
   <main class="page">
-    <p id="status" class="text-zinc-300 mt-4">Verifica del pagamento in corso...</p>
+    <p id="status" class="text-zinc-300 mt-4">Checking your payment…</p>
 
     <!-- Download (brani e strumentali) -->
     <div id="download-section" class="hidden mt-6 panel">
-      <p class="font-bold">Il tuo pagamento è confermato.</p>
+      <p class="font-bold">Your payment is confirmed.</p>
       <ul id="downloads" class="mt-2"></ul>
-      <p class="text-xs text-zinc-500 mt-2">I link sono validi 24 ore. Per riscaricare i brani più avanti, <a href="/account.html" class="link">accedi al tuo account</a> con la stessa email usata per il pagamento.</p>
+      <p class="text-xs text-zinc-500 mt-2">These links work for 24 hours. To download your songs again later, <a href="/account.html" class="link">sign in to your account</a> with the email you paid with.</p>
     </div>
 
     <!-- Modulo brano su misura  -->
     <div id="request-section" class="hidden mt-6 panel panel-violet">
-      <h2 class="title text-[var(--violet)]">Descrivi la tua canzone</h2>
-      <p class="muted mt-1">Raccontaci l'idea, lo stile, il tema. Ti contatteremo via email.</p>
+      <h2 class="title text-[var(--violet)]">Describe your song</h2>
+      <p class="muted mt-1">Tell us the idea, the style, the theme. We’ll contact you by email.</p>
       <form id="request-form" class="mt-4">
-        <label class="lbl" for="req-desc">Descrizione</label>
+        <label class="lbl" for="req-desc">Description</label>
         <textarea id="req-desc" rows="5" maxlength="1000" class="fld" required
-                  placeholder="Stile, tema, nomi, ricordi…"></textarea>
+                  placeholder="Style, theme, names, memories…"></textarea>
         <button type="submit"
                 class="mt-4 w-full btn-violet btn py-3">
-          Invia la richiesta
+          Send the request
         </button>
       </form>
       <p id="request-status" class="text-sm mt-3"></p>

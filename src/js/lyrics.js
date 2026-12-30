@@ -82,6 +82,6 @@ export function languageName(code, inLanguage = 'it') {
   }
 }
 
-export const languageOptions = () => LANGUAGES
-  .map((code) => ({ code, name: languageName(code) }))
-  .sort((a, b) => a.name.localeCompare(b.name, 'it'));
+export const languageOptions = (inLanguage = 'it') => LANGUAGES
+  .map((code) => ({ code, name: languageName(code, inLanguage) }))
+  .sort((a, b) => a.name.localeCompare(b.name, inLanguage));

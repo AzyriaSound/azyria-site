@@ -1,12 +1,13 @@
 // cart.js — carrello: resta nel browser finché non si paga
 import { supabase } from './api.js';
 import { PRICES } from './config.js';
+import { lang, locale, serverText, t } from './i18n.js';
 import { downloadOwned, isOwned, setupOwned } from './owned.js';
 
 const KEY = 'azyria_cart';
 const MAX_ITEMS = 20; // come nel server
 const $ = (sel) => document.querySelector(sel);
-const euro = (n) => n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: n % 1 ? 2 : 0 });
+const euro = (n) => n.toLocaleString(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: n % 1 ? 2 : 0 });
 
 let songs = [];
 let items = read();
@@ -37,12 +38,12 @@ export function addToCart(kind, songId = null) {
   if (inCart(kind, songId)) return;
   if (isOwned(kind, songId)) {
     openCart();
-    say(`Hai già acquistato ${nameOf({ kind, songId })}: puoi scaricarlo dal catalogo.`);
+    say(t('You already own {name}. You can download it from the song list.', { name: nameOf({ kind, songId }) }));
     return;
   }
   if (items.length >= MAX_ITEMS) {
     openCart();
-    say(`Il carrello è pieno: massimo ${MAX_ITEMS} prodotti per volta.`);
+    say(t('Your cart is full: {max} items at most.', { max: MAX_ITEMS }));
     return;
   }
   say('');
@@ -57,15 +58,15 @@ function removeFromCart(item) {
 const say = (text) => { $('#cartStatus').textContent = text; };
 
 function nameOf({ kind, songId }) {
-  if (kind === 'canzone') return 'Canzone su misura';
-  const title = songs.find((s) => s.id === songId)?.title ?? 'Brano';
-  return kind === 'strumentale' ? `${title} (strumentale)` : title;
+  if (kind === 'canzone') return t('Custom song');
+  const title = songs.find((s) => s.id === songId)?.title ?? t('Song');
+  return kind === 'strumentale' ? t('{title} (instrumental)', { title }) : title;
 }
 
 const DETAILS = {
-  download: 'Brano in MP3',
-  strumentale: 'Versione strumentale in MP3',
-  canzone: 'La descrivi subito dopo il pagamento',
+  download: t('MP3 song'),
+  strumentale: t('MP3 instrumental version'),
+  canzone: t('You describe it right after paying'),
 };
 
 // Cosa proporre: strumentali e brani di ciò che si sta già comprando, canzone su misura, altri brani.
@@ -105,17 +106,17 @@ function row(item, action, onClick) {
 
 function render() {
   const total = items.reduce((sum, i) => sum + PRICES[i.kind], 0);
-  const label = `${items.length} ${items.length === 1 ? 'prodotto' : 'prodotti'} · ${euro(total)}`;
+  const label = `${t(items.length === 1 ? '{n} item' : '{n} items', { n: items.length })} · ${euro(total)}`;
 
   $('#cartOpen').hidden = !items.length;
   $('#cartOpenText').textContent = label;
-  $('#cartItems').replaceChildren(...items.map((i) => row(i, 'Togli', () => removeFromCart(i))));
+  $('#cartItems').replaceChildren(...items.map((i) => row(i, t('Remove'), () => removeFromCart(i))));
   $('#cartEmpty').hidden = items.length > 0;
   $('#cartPay').hidden = !items.length;
-  $('#cartPay').textContent = `Paga ${euro(total)}`;
+  $('#cartPay').textContent = t('Pay {total}', { total: euro(total) });
 
   const extra = suggestions();
-  $('#cartMore').replaceChildren(...extra.map((i) => row(i, 'Aggiungi', () => addToCart(i.kind, i.songId))));
+  $('#cartMore').replaceChildren(...extra.map((i) => row(i, t('Add'), () => addToCart(i.kind, i.songId))));
   $('#cartMoreBox').hidden = !extra.length;
 
   // I pulsanti del catalogo mostrano se il prodotto è già acquistato o nel carrello.
@@ -127,12 +128,12 @@ function paintButton(button) {
   const owned = isOwned(kind, id);
   button.classList.toggle('owned', owned);
   if (owned) {
-    button.textContent = kind === 'strumentale' ? '✓ Strumentale già tua · Scarica' : '✓ Già tuo · Scarica';
+    button.textContent = kind === 'strumentale' ? t('✓ Instrumental is yours · Download') : t('✓ Yours · Download');
     return;
   }
   const added = inCart(kind, id || null);
-  const what = kind === 'strumentale' ? 'Strumentale' : 'Aggiungi al carrello';
-  button.textContent = added ? '✓ Nel carrello' : `${what} · ${euro(PRICES[kind])}`;
+  const what = kind === 'strumentale' ? t('Instrumental') : t('Add to cart');
+  button.textContent = added ? t('✓ In your cart') : `${what} · ${euro(PRICES[kind])}`;
 }
 
 // HTML di un pulsante "aggiungi", da usare nelle schede dei brani. Un secondo tocco apre il carrello.
@@ -149,9 +150,9 @@ export function openCart() {
 async function pay() {
   const button = $('#cartPay');
   button.disabled = true;
-  say('Apertura del pagamento...');
+  say(t('Opening the payment page…'));
   try {
-    const { data, error } = await supabase.functions.invoke('create-checkout', { body: { items } });
+    const { data, error } = await supabase.functions.invoke('create-checkout', { body: { items, lang } });
     let reply = data;
     if (error) {
       try { reply = await error.context.json(); } catch { reply = null; }
@@ -162,19 +163,19 @@ async function pay() {
       const names = drop.map(nameOf).join(', ');
       save(items.filter((i) => !drop.some((d) => same(d, i))));
       say(reply.owned
-        ? `Hai già acquistato: ${names}. Lo trovi in “I miei brani”, quindi l’ho tolto dal carrello.`
-        : `Non più disponibile: ${names}. L’ho tolto dal carrello.`);
+        ? t('You already own: {names}. You’ll find it in “My songs”, so it’s been removed from the cart.', { names })
+        : t('No longer available: {names}. It’s been removed from the cart.', { names }));
     } else if (reply?.url) {
       // La pagina "grazie" svuota il carrello solo se il pagamento è partito da qui.
       sessionStorage.setItem('azyria_checkout', '1');
       location.href = reply.url;
       return;
     } else {
-      say(reply?.error ?? 'Pagamento non disponibile, riprova tra poco.');
+      say(serverText(reply?.error, t('Payment isn’t available right now. Try again shortly.')));
     }
   } catch (err) {
     console.warn('Pagamento non avviato:', err);
-    say('Pagamento non disponibile, riprova tra poco.');
+    say(t('Payment isn’t available right now. Try again shortly.'));
   }
   button.disabled = false;
 }

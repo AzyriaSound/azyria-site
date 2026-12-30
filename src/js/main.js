@@ -2,9 +2,11 @@
 import { fetchPublishedSongs, fetchPublicStats } from './api.js';
 import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './cart.js';
 import { createLyricsView } from './lyrics-view.js';
+import { t, tagName, tagNames } from './i18n.js';
+import { setupFilm } from './film.js';
 import { enqueue, markPlaying, onTime, openNowPlaying, playFromTime, playList, playNext, setupPlayer, toggleSong } from './player.js';
 import { openAddTo, paintLikes, setupLibrary } from './library.js';
-import { allTags, categoryOf, songTags, tagLabel, tagLabels, usedCategories } from './tags.js';
+import { allTags, categoryOf, songTags, usedCategories } from './tags.js';
 import { escapeHtml as esc } from './text.js';
 import { $, coverUrl, el, ICON, share, songLink } from './ui.js';
 
@@ -25,6 +27,7 @@ async function init() {
   setupDonate();
   setupCart(allSongs);
   setupPlayAll();
+  setupFilm();
   setupFilters();
   setupFilterArrows();
   loadStats();
@@ -68,7 +71,7 @@ function renderFilters() {
 
   $('#filters').replaceChildren(...categories.map(({ name }) => {
     const count = active.filter((tag) => categoryOf(tag) === name).length;
-    const chip = filterChip(count ? `${name} · ${count}` : name, name, { expanded: name === openCategory, className: 'chip category' });
+    const chip = filterChip(count ? `${tagName(name)} · ${count}` : tagName(name), name, { expanded: name === openCategory, className: 'chip category' });
     chip.classList.toggle('used', count > 0);
     chip.setAttribute('aria-controls', 'filterTags');
     return chip;
@@ -76,14 +79,14 @@ function renderFilters() {
 
   const open = categories.find(({ name }) => name === openCategory);
   $('#filterTags').hidden = !open;
-  $('#filterTags').setAttribute('aria-label', openCategory ?? '');
+  $('#filterTags').setAttribute('aria-label', openCategory ? tagName(openCategory) : '');
   $('#filterTags').replaceChildren(...(open?.tags ?? []).map((tag) =>
-    filterChip(tagLabel(tag), tag, { pressed: activeTags.has(tag) })));
+    filterChip(tagName(tag), tag, { pressed: activeTags.has(tag) })));
 
   $('#filterActive').hidden = !active.length;
   $('#filterActive').replaceChildren(...active.map((tag) =>
-    filterChip(`${tagLabel(tag)} ×`, tag, { className: 'tag cursor-pointer !text-sm !px-3 !py-1', label: `Togli il filtro ${tagLabel(tag)}` })),
-  filterChip('Azzera filtri', '', { className: 'text-sm underline underline-offset-2 text-zinc-300 px-2 py-1' }));
+    filterChip(`${tagName(tag)} ×`, tag, { className: 'tag cursor-pointer !text-sm !px-3 !py-1', label: t('Remove the filter {tag}', { tag: tagName(tag) }) })),
+  filterChip(t('Clear filters'), '', { className: 'text-sm underline underline-offset-2 text-zinc-300 px-2 py-1' }));
 
   if (focused) [...$('#' + focused[0]).children].find((chip) => chip.dataset.key === focused[1])?.focus({ preventScroll: true });
 }
@@ -137,25 +140,25 @@ function renderCatalog() {
 
   if (!container) return;
 
-  if (count) count.textContent = `${visibleSongs.length} ${visibleSongs.length === 1 ? 'brano' : 'brani'}`;
+  if (count) count.textContent = t(visibleSongs.length === 1 ? '{n} song' : '{n} songs', { n: visibleSongs.length });
   if (empty) empty.classList.toggle('hidden', visibleSongs.length > 0);
 
   container.innerHTML = visibleSongs.map(s => `
-    <article id="c${s.id}" class="rounded-2xl bg-[var(--card)] overflow-hidden">
-      <button class="play-cover relative block w-full active:scale-95 transition" data-id="${s.id}" aria-label="Riproduci ${esc(s.title)}">
-        <img src="${esc(coverUrl(s))}" alt="Copertina di ${esc(s.title)}" class="w-full aspect-square object-cover">
-        <span class="play-icon absolute right-3 bottom-3 w-12 h-12 rounded-full btn-accent flex items-center justify-center shadow-lg">${ICON.play}</span>
+    <article id="c${s.id}" class="song">
+      <button class="play-cover relative block w-full active:scale-95 transition" data-id="${s.id}" aria-label="${esc(t('Play {title}', { title: s.title }))}">
+        <img src="${esc(coverUrl(s))}" alt="${esc(t('Cover of {title}', { title: s.title }))}" class="song-cover">
+        <span class="play-icon play-round absolute right-3 bottom-3">${ICON.play}</span>
       </button>
       <div class="p-4">
-        <div class="flex flex-wrap gap-1">${tagLabels(s.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+        <div class="flex flex-wrap gap-1">${tagNames(s.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
         <div class="flex items-start gap-1 mt-2">
           <h3 class="text-lg font-bold flex-1 min-w-0">${esc(s.title)}</h3>
           <button type="button" data-like="${s.id}" class="shrink-0 icon-btn icon-btn-s accent-text"></button>
-          <button type="button" data-menu="${s.id}" aria-label="Altre azioni per ${esc(s.title)}" class="shrink-0 icon-btn icon-btn-s text-zinc-300">${ICON.more}</button>
+          <button type="button" data-menu="${s.id}" aria-label="${esc(t('More actions for {title}', { title: s.title }))}" class="shrink-0 icon-btn icon-btn-s text-zinc-300">${ICON.more}</button>
         </div>
         <p class="muted mt-1 line-clamp-3">${esc(s.story)}</p>
         <div class="flex items-center justify-between gap-3 mt-3">
-          <button class="open-modal text-sm font-bold link active:scale-95 transition" data-id="${s.id}">Scheda Brano →</button>
+          <button class="open-modal text-sm font-bold link active:scale-95 transition" data-id="${s.id}">${esc(t('Song details'))}</button>
           ${s.master_path ? cartButton('download', s.id, 'chip active:scale-95') : ''}
         </div>
       </div>
@@ -248,10 +251,10 @@ function openModal(id) {
 
   $('#mCover').src = coverUrl(song);
   $('#mTitle').textContent = song.title;
-  $('#mTags').innerHTML = tagLabels(song.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('');
+  $('#mTags').innerHTML = tagNames(song.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('');
   $('#mStory').textContent = song.story || '—';
 
-  $('#mArtist').textContent = `di ${song.artist}`;
+  $('#mArtist').textContent = t('by {artist}', { artist: song.artist });
   $('#mLyricsBox').hidden = !lyrics.show(song);
   renderModalDownload(song);
 
@@ -327,7 +330,7 @@ async function loadStats() {
 }
 
 function setupPlayAll() {
-  $('#play-all')?.addEventListener('click', playAll);
+  document.querySelectorAll('.play-all').forEach((button) => button.addEventListener('click', playAll));
 }
 
 // --- Avvio ---

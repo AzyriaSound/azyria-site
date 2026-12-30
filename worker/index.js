@@ -4,6 +4,7 @@
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../src/js/config.js';
 import { LANGUAGES, languageName, songLines } from '../src/js/lyrics.js';
 import { tagLabels } from '../src/js/tags.js';
+import { TAGS_EN } from '../src/js/tags-en.js';
 import { escapeHtml as escape } from '../src/js/text.js';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -24,9 +25,9 @@ const shorten = (text, max) => text.length > max ? `${text.slice(0, max - 1).tri
 
 function describe(song) {
   const time = song.duration_s && `${Math.floor(song.duration_s / 60)}:${String(song.duration_s % 60).padStart(2, '0')}`;
-  const facts = [...tagLabels(song.tags), time].filter(Boolean).join(' · ');
+  const facts = [...tagLabels(song.tags).map((tag) => TAGS_EN[tag] ?? tag), time].filter(Boolean).join(' · ');
   const story = (song.story ?? '').replace(/\s+/g, ' ').trim();
-  return shorten([facts, story].filter(Boolean).join(' — ') || 'Ascolta il brano su Note Sintetiche.', 200);
+  return shorten([facts, story].filter(Boolean).join(' — ') || 'Listen on KIKI – Slopify the Air.', 200);
 }
 
 async function songPage(key, url, env) {
@@ -50,13 +51,13 @@ async function songPage(key, url, env) {
   const image = song.cover_path && `${url.origin}/copertina/${slug}`;
   const meta = {
     'og:type': 'music.song',
-    'og:site_name': 'Azyria · Note Sintetiche',
+    'og:site_name': 'KIKI – Slopify the Air',
     'og:title': title,
     'og:description': description,
     'og:url': `${url.origin}/brano/${slug}`,
     'og:image': image,
     'og:image:type': image && 'image/jpeg',
-    'og:image:alt': image && `Copertina di ${song.title}`,
+    'og:image:alt': image && `Cover of ${song.title}`,
     'music:duration': song.duration_s,
   };
   const tags = Object.entries(meta).filter(([, value]) => value)
@@ -68,7 +69,7 @@ async function songPage(key, url, env) {
     .on('title', { element: (el) => { el.setInnerContent(title); } })
     .on('meta[name="description"]', { element: (el) => { el.setAttribute('content', description); } })
     // I valori generali della homepage lasciano il posto a quelli del brano.
-    .on('meta[property^="og:"]', { element: (el) => { el.remove(); } })
+    .on('meta[property^="og:"], meta[name="twitter:card"]', { element: (el) => { el.remove(); } })
     .on('head', { element: (el) => { el.append(tags.join('\n'), { html: true }); } })
     .transform(new Response(page.body, { headers }));
 }

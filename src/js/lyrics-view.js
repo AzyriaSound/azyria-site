@@ -1,4 +1,5 @@
 // lyrics-view.js — testo di un brano con menu delle lingue; con i tempi segue la musica
+import { lang, t } from './i18n.js';
 import { languageName, languageOptions, songLines } from './lyrics.js';
 import { el, readStore, toast, writeStore } from './ui.js';
 
@@ -23,12 +24,12 @@ export function createLyricsView(root, { onSeek } = {}) {
   let active = -1;
   let touchedAt = 0;
 
-  const label = el('label', 'flex items-center justify-between gap-3 mt-4 muted', 'Lingua del testo');
+  const label = el('label', 'flex items-center justify-between gap-3 mt-4 muted', t('Lyrics language'));
   const select = el('select', 'select min-w-0');
   label.append(select);
   const note = el('p', 'note');
   note.setAttribute('role', 'status');
-  const copy = el('button', 'chip shrink-0 ml-auto active:scale-95', 'Copia testo');
+  const copy = el('button', 'chip shrink-0 ml-auto active:scale-95', t('Copy lyrics'));
   copy.type = 'button';
   const bar = el('div', 'flex items-center justify-between gap-3 mt-2');
   bar.append(note, copy);
@@ -43,9 +44,9 @@ export function createLyricsView(root, { onSeek } = {}) {
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(nodes.map((node) => node.textContent).join('\n').trim());
-      toast('Testo copiato');
+      toast(t('Lyrics copied'));
     } catch {
-      toast('Copia non riuscita: seleziona il testo e copialo.');
+      toast(t('Couldn’t copy. Select the lyrics and copy them.'));
     }
   });
 
@@ -103,7 +104,7 @@ export function createLyricsView(root, { onSeek } = {}) {
     if (!language) { paintLines(original); return; }
     box.lang = language;
     if (!translations.has(`${song.id}/${language}`)) {
-      note.textContent = `Traduzione in corso: ${languageName(language)}...`;
+      note.textContent = t('Translating: {language}…', { language: languageName(language, lang) });
       paintLines(original);
     }
     let texts;
@@ -115,10 +116,10 @@ export function createLyricsView(root, { onSeek } = {}) {
     // Nel frattempo possono essere cambiati il brano o la lingua.
     if (song !== shownSong || select.value !== language) return;
     if (texts?.length === lines.length) {
-      note.textContent = 'Traduzione automatica';
+      note.textContent = t('Automatic translation');
       paintLines(texts);
     } else {
-      note.textContent = 'Traduzione non disponibile ora: ecco il testo originale.';
+      note.textContent = t('The translation isn’t available right now. Here are the original lyrics.');
     }
   }
 
@@ -145,10 +146,10 @@ export function createLyricsView(root, { onSeek } = {}) {
       box.scrollTop = 0;
       if (!lines.length) return false;
 
-      const own = song.language ? ` (${languageName(song.language)})` : '';
+      const own = song.language ? ` (${languageName(song.language, lang)})` : '';
       select.replaceChildren(
-        new Option(`Originale${own}`, ''),
-        ...languageOptions().filter(({ code }) => code !== song.language).map(({ code, name }) => new Option(name, code)),
+        new Option(t('Original') + own, ''),
+        ...languageOptions(lang).filter(({ code }) => code !== song.language).map(({ code, name }) => new Option(name, code)),
       );
       select.value = readStore(STORE, '') || '';
       if (select.selectedIndex < 0) select.value = '';

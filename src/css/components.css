@@ -1,39 +1,112 @@
 /* components.css — l'aspetto di pulsanti, schede, finestre e righe.
-   Le pagine e i file JavaScript usano solo questi nomi: qui si cambia la forma, non il funzionamento. */
+   Le pagine e i file JavaScript usano solo questi nomi: qui si cambia la forma, non il funzionamento.
+   Attenzione: i nomi che iniziano con # (id) servono al funzionamento e non vanno rinominati. */
 @layer components {
-  .sheet { @apply m-0 mt-auto sm:m-auto w-full max-w-none sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--card)] text-white p-5 backdrop:bg-black/70; }
-  .close { @apply text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition; }
-  .topbar { @apply px-5 pb-4 max-w-4xl mx-auto flex items-start justify-between gap-3; }
-  .page { @apply max-w-4xl mx-auto px-4; }
-  .eyebrow { @apply text-xs tracking-widest text-violet-300 uppercase; }
-  .site-title { @apply text-3xl font-extrabold tracking-tight; }
-  .home-link { @apply inline-block py-1 hover:text-white active:scale-95 transition; }
-  .arrow { @apply shrink-0 w-9 h-9 rounded-full bg-[var(--card2)] text-lg leading-none active:scale-90 transition disabled:opacity-30; }
-  .row-main { @apply flex items-center gap-3 min-w-0 flex-1 text-left active:scale-95 transition; }
-  .row { @apply flex items-center gap-2 py-2 border-b border-zinc-800; }
-  .menu-item { @apply text-left py-3 border-b border-zinc-800; }
-  .thumb { @apply w-11 h-11 rounded-lg bg-zinc-800 shrink-0 object-cover; }
-  .btn-accent { @apply bg-[var(--accent)] text-black; }
-  .btn-violet { @apply bg-[var(--violet)]; }
-  .btn-dark { @apply bg-[var(--card2)] mt-2; }
-  .btn-light { @apply bg-white text-black; }
-  .btn { @apply font-bold rounded-full active:scale-95 transition; }
-  .link { @apply text-violet-300 underline underline-offset-2; }
-  .panel { @apply rounded-2xl p-5 bg-[var(--card)] border border-zinc-800; }
-  .story { @apply rounded-2xl p-4 border border-violet-500/40 bg-violet-500/10; }
-  .story-text { @apply text-sm text-zinc-200 mt-2 leading-relaxed whitespace-pre-wrap; }
-  .story-title { @apply font-bold text-violet-300; }
-  .icon-btn { @apply p-2 active:scale-90 transition; }
+  /* --- Testata e pagine --- */
+  .topbar { @apply max-w-6xl mx-auto px-4 pb-3 flex items-center justify-between gap-3; padding-top: calc(.75rem + env(safe-area-inset-top)); }
+  .logo { @apply shrink-0 rounded-lg; }
+  .logo img { @apply h-11 sm:h-16 w-auto; }
+  .site-nav { @apply flex items-center gap-0 sm:gap-3 text-sm sm:text-base font-medium; }
+  .site-nav a { @apply px-1.5 sm:px-2 py-3 whitespace-nowrap; }
+  .site-nav .nav-music { @apply hidden sm:inline; }
+  .site-nav a:hover { color: var(--accent); }
+  .language select { @apply rounded-full pl-3 pr-2 py-2 text-sm cursor-pointer max-w-22 sm:max-w-none; background: var(--card2); }
+  .page { @apply max-w-6xl mx-auto px-4; }
+  .page-title { @apply flex items-center justify-between gap-3 py-6; }
+  .page-title h1 { @apply text-4xl sm:text-5xl font-extrabold; }
+  .title { @apply text-2xl font-extrabold; }
+  .legal-title { @apply text-xl font-bold text-white mt-8; }
+  .eyebrow { @apply text-sm font-medium text-violet-300; }
   .muted { @apply text-sm text-zinc-400; }
   .note { @apply text-xs text-zinc-400; }
-  .legal-title { @apply text-xl font-bold text-white mt-8; }
-  .title { @apply text-xl font-bold; }
-  .select { @apply bg-[var(--card2)] text-white rounded-lg p-2; }
-  .list-card { @apply flex items-center gap-3 p-3 rounded-xl bg-[var(--card)]; }
-  .accent-text { @apply text-[var(--accent)]; }
+  .link { @apply text-violet-300 underline underline-offset-2; }
+  .accent-text { color: var(--accent); }
+
+  /* --- Apertura con il filmato: il giallo sotto è lo stesso del suo ultimo fotogramma --- */
+  .hero { background: var(--accent); color: var(--ink); }
+  .film { @apply block w-full object-cover; aspect-ratio: 16 / 9; max-height: 58vh; }
+  .hero-text { @apply max-w-6xl mx-auto px-4 py-6 sm:py-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-5; }
+  .hero h1 { @apply font-extrabold; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; }
+  .hero p { @apply mt-2 text-lg font-medium; }
+  .hero-actions { @apply flex flex-wrap gap-3; }
+
+  /* --- Pulsanti --- */
+  .btn { @apply font-bold rounded-full active:scale-95 transition; }
+  a.btn, .play-all, .hero-actions .btn { @apply inline-flex items-center justify-center gap-2 px-6 py-3; }
+  .btn-accent { background: var(--accent); color: var(--ink); }
+  .btn-violet { background: var(--violet); color: var(--ink); }
+  .btn-light { @apply bg-white; color: var(--ink); }
+  .btn-dark { background: var(--card2); }
+  .btn-ink { background: var(--ink); color: #fff; }
+  .btn-outline { box-shadow: inset 0 0 0 2px var(--ink); }
+  .icon-btn { @apply p-2 active:scale-90 transition; }
+  .icon-btn-s { @apply p-1; }
+  .close { @apply text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition; }
+  .arrow { @apply shrink-0 w-9 h-9 rounded-full text-lg leading-none active:scale-90 transition disabled:opacity-30; background: var(--card2); }
+  .play-round { @apply w-12 h-12 shrink-0 rounded-full flex items-center justify-center active:scale-95 transition; background: var(--accent); color: var(--ink); }
+  .play-round-l { @apply w-16 h-16; }
+
+  /* --- Schede dei brani: quella che suona mette le orecchie --- */
+  .catalog { @apply grid gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 mt-6; }
+  .song { @apply relative rounded-2xl; background: var(--card); }
+  .song-cover { @apply w-full aspect-square object-cover rounded-t-2xl; }
+  .song.playing { box-shadow: 0 0 0 3px var(--accent); }
+  .song.playing::before, .song.playing::after {
+    content: ''; position: absolute; top: -21px; width: 40px; height: 22px; background: var(--accent);
+    clip-path: path('M0 22 C2 14 5 6 8 2 C10 -1 14 0 16 2 C26 8 34 15 40 22 Z');
+  }
+  .song.playing::before { left: 16px; }
+  .song.playing::after { right: 16px; transform: scaleX(-1); }
+
+  /* --- Riquadri --- */
+  .panel { @apply rounded-2xl p-5 sm:p-6; background: var(--card); }
+  .panel-violet { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--violet) 55%, transparent); }
+  .list-card { @apply flex items-center gap-3 p-3 rounded-xl; background: var(--card); }
+  .story { @apply rounded-2xl p-4; background: var(--card2); }
+  .story-title { @apply font-bold text-violet-300; }
+  .story-text { @apply text-sm text-zinc-200 mt-2 leading-relaxed whitespace-pre-wrap; }
+  .app-soon { @apply mt-10 rounded-2xl p-5 flex flex-wrap items-center gap-x-5 gap-y-4; background: var(--accent); color: var(--ink); }
+  .app-soon img { @apply h-14 w-auto; }
+  .app-soon div { @apply flex-1 basis-56; }
+
+  /* --- Finestre e righe --- */
+  .sheet { @apply m-0 mt-auto sm:m-auto w-full max-w-none sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl text-white p-5 backdrop:bg-black/70; background: var(--card); }
   .sheet-player { @apply max-h-[94vh]; }
   .sheet-cart { @apply max-h-[88vh]; }
+  .row { @apply flex items-center gap-2 py-2 border-b border-zinc-800; }
   .row-3 { @apply gap-3 py-3; }
-  .icon-btn-s { @apply p-1; }
-  .panel-violet { @apply border-violet-500/40; }
+  .row-main { @apply flex items-center gap-3 min-w-0 flex-1 text-left active:scale-95 transition; }
+  .menu-item { @apply text-left py-3 border-b border-zinc-800; }
+  .thumb { @apply w-11 h-11 rounded-lg bg-zinc-800 shrink-0 object-cover; }
+  .select { @apply text-white rounded-lg p-2; background: var(--card2); }
+
+  /* --- Player fisso in basso --- */
+  .player { @apply fixed bottom-0 inset-x-0 z-30; background: #1b162af5; border-top: 2px solid var(--accent); }
+
+  /* --- Azyria, sul viola del filmato: striscia in home e apertura della pagina Bio --- */
+  .bio-hero { background: var(--violet); color: var(--ink); }
+  .bio-hero > div { @apply grid lg:grid-cols-2 items-stretch; }
+  .bio-hero img { @apply w-full h-full object-cover; min-height: 260px; max-height: 620px; }
+  .bio-text { @apply px-4 py-8 lg:py-14 lg:pr-12 self-center; padding-left: max(1rem, calc((100vw - 72rem) / 2 + 1rem)); }
+  .bio-text h2 { @apply font-extrabold; font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.12; text-wrap: balance; }
+  .bio-text .btn { @apply mt-6; }
+  .bio-text h1 { @apply font-extrabold; font-size: clamp(3rem, 8vw, 5rem); line-height: 1; }
+  .bio-text .lead { @apply mt-5 text-2xl font-bold leading-snug; }
+  .bio-text p { @apply mt-4 text-lg font-medium; }
+  .quote { @apply max-w-4xl mx-auto px-4 py-14 sm:py-20; }
+  .quote p { @apply mt-5 leading-snug font-medium italic; font-size: clamp(1.2rem, 2.6vw, 1.7rem); }
+  .quote figcaption { @apply mt-5 font-bold; color: var(--accent); }
+  .manifesto { @apply max-w-6xl mx-auto px-4; }
+  .manifesto > img { @apply w-full rounded-2xl; }
+  .manifesto h2 { @apply font-extrabold; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.05; }
+  .manifesto-text { @apply max-w-2xl mx-auto mt-10 text-zinc-200 leading-relaxed; font-size: 1.0625rem; }
+  .manifesto-text p { @apply mt-4; }
+  .manifesto-text h3 { @apply mt-14 text-2xl font-extrabold text-white leading-tight; }
+  .manifesto-text .claim { @apply mt-8 text-xl font-bold leading-snug; color: var(--accent); }
+  .principles { @apply max-w-6xl mx-auto grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-6 text-zinc-200; }
+  .principles li { @apply rounded-2xl p-5 text-[15px] leading-relaxed; background: var(--card); }
+  .principles b { @apply block mb-2 text-lg text-white; }
 }
+
+/* Testi lunghi presenti in due lingue nella stessa pagina: se ne vede una. */
+html:not([lang=it]) .only-it, html[lang=it] .only-en { display: none; }

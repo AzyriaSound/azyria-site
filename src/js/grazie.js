@@ -1,4 +1,5 @@
 // grazie.js — conferma del pagamento, download e richiesta su misura
+import { serverText, t } from './i18n.js';
 import { supabase } from './api.js';
 import { rememberPurchase } from './owned.js';
 
@@ -17,21 +18,23 @@ function clearCart() {
   localStorage.removeItem('azyria_cart');
 }
 
-function downloadRow({ title, url }) {
+function downloadRow({ title: name, url }) {
+  // Il server aggiunge "(strumentale)" al titolo.
+  const title = name.replace(/ \(strumentale\)$/, () => ` (${t('instrumental')})`);
   const li = document.createElement('li');
   li.className = 'mt-3';
   const el = document.createElement(url ? 'a' : 'p');
   el.className = url
     ? 'block text-center btn-accent btn py-3 px-4'
     : 'text-sm text-zinc-300';
-  el.textContent = url ? `Scarica ${title}` : `${title}: file non disponibile, contattaci.`;
+  el.textContent = url ? t('Download {title}', { title }) : t('{title}: this file isn’t available, contact us.', { title });
   if (url) el.href = url;
   li.append(el);
   return li;
 }
 
 if (!sessionId) {
-  statusEl.textContent = 'Sessione di pagamento mancante.';
+  statusEl.textContent = t('The payment session is missing.');
 } else {
   let attempts = 0;
   const maxAttempts = 15;
@@ -43,7 +46,7 @@ if (!sessionId) {
     });
 
     if (data?.status === 'paid') {
-      statusEl.textContent = 'Pagamento confermato!';
+      statusEl.textContent = t('Payment confirmed!');
 
       clearCart();
 
@@ -64,9 +67,9 @@ if (!sessionId) {
     if (attempts < maxAttempts) {
       setTimeout(checkOrder, 2000);
     } else if (error) {
-      statusEl.textContent = 'Non riusciamo a recuperare il tuo ordine. Ricarica la pagina o contattaci.';
+      statusEl.textContent = t('We can’t retrieve your order. Reload the page or contact us.');
     } else {
-      statusEl.textContent = 'Pagamento in elaborazione. Ricarica la pagina tra poco.';
+      statusEl.textContent = t('Your payment is being processed. Reload the page shortly.');
     }
   }
 
@@ -80,21 +83,21 @@ requestForm.addEventListener('submit', async (e) => {
   const desc = document.querySelector('#req-desc').value.trim();
   if (!desc) return;
 
-  requestStatus.textContent = 'Invio in corso...';
+  requestStatus.textContent = t('Sending…');
   const { data, error } = await supabase.functions.invoke('submit-request', {
     body: { sessionId, description: desc },
   });
 
   if (error) {
-    requestStatus.textContent = 'Errore: ' + (error.message || 'sconosciuto');
+    requestStatus.textContent = t('Couldn’t send it. Try again later.');
     return;
   }
   if (data?.error) {
-    requestStatus.textContent = 'Errore: ' + data.error;
+    requestStatus.textContent = serverText(data.error, t('Couldn’t send it. Try again later.'));
     return;
   }
 
-  requestStatus.textContent = 'Richiesta inviata! Ti contatteremo presto.';
+  requestStatus.textContent = t('Request sent! We’ll be in touch soon.');
   requestForm.reset();
   requestForm.querySelector('button').disabled = true;
 });

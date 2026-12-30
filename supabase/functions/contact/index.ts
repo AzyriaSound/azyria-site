@@ -5,9 +5,12 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Testo mostrato accanto alla casella in index.html: è la prova del consenso.
-const CONSENT_TEXT =
-  'Acconsento a ricevere via email la newsletter e le comunicazioni promozionali di Azyria. Posso disiscrivermi quando voglio.';
+// Testo mostrato accanto alla casella in index.html (inglese) e in lang-it.js: è la prova del consenso.
+// Le pagine aperte prima della versione inglese non indicano la lingua: mostravano l'italiano.
+const CONSENT_TEXT = {
+  en: 'I agree to receive Azyria’s newsletter and promotional messages by email. I can unsubscribe at any time.',
+  it: 'Acconsento a ricevere via email la newsletter e le comunicazioni promozionali di Azyria. Posso disiscrivermi quando voglio.',
+};
 
 const MINUTE = 60_000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
@@ -92,7 +95,7 @@ async function subscribe(db: SupabaseClient, body: Record<string, unknown>) {
     email,
     ...(name && { name }),
     consent_marketing: true,
-    consent_text: CONSENT_TEXT,
+    consent_text: body.lang === 'en' ? CONSENT_TEXT.en : CONSENT_TEXT.it,
     consent_at: new Date().toISOString(),
     source: 'sito',
   }, { onConflict: 'email' });

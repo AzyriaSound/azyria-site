@@ -2,6 +2,7 @@
 // Si riconoscono in due modi: dall'account, se ha fatto l'accesso, oppure dagli acquisti fatti
 // con questo browser, ricordati dalla pagina "grazie". Il file lo consegna sempre il server.
 import { supabase } from './api.js';
+import { t } from './i18n.js';
 import { readStore, toast, writeStore } from './ui.js';
 
 const KEY = 'azyria_purchases'; // [{ kind, songId, sessionId }]
@@ -29,7 +30,7 @@ async function invoke(name, body) {
 }
 
 export async function downloadOwned(kind, songId) {
-  toast('Preparazione del download...');
+  toast(t('Preparing your download…'));
   try {
     let url;
     if (account.has(keyOf(kind, songId))) {
@@ -42,7 +43,7 @@ export async function downloadOwned(kind, songId) {
     location.href = url;
   } catch (err) {
     console.warn('Download non riuscito:', err);
-    toast('Download non disponibile ora, riprova tra poco.');
+    toast(t('The download isn’t available right now. Try again shortly.'));
   }
 }
 

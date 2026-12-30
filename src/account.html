@@ -1,47 +1,50 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <meta name="referrer" content="no-referrer">
-  <title>I miei brani — Note Sintetiche</title>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <title>My songs — KIKI</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/img/icon-180.png">
+  <meta name="theme-color" content="#0e0b14">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <header class="topbar" style="padding-top:calc(1.5rem + env(safe-area-inset-top))">
-    <div>
-      <p class="eyebrow"><a href="/" class="home-link">Azyria · Note Sintetiche</a></p>
-      <h1 class="site-title">I miei brani</h1>
-    </div>
-    <div class="flex gap-2 shrink-0">
-      <a href="/" class="chip">← Sito</a>
-      <button id="logout" type="button" class="chip" hidden>Esci</button>
-    </div>
-  </header>
+<header class="topbar">
+  <a href="/" class="logo"><img src="/img/kiki-logo.svg" alt="KIKI – Slopify the Air" width="1482" height="588"></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="/#music" class="nav-music">Music</a>
+    <a href="/bio.html">Bio</a>
+    <a href="/account.html">My songs</a>
+    <label class="language"><span class="sr-only">Site language</span><select data-language></select></label>
+  </nav>
+</header>
+  <div class="page page-title"><h1>My songs</h1> <button id="logout" type="button" class="chip" hidden>Sign out</button></div>
 
   <main class="page">
     <section id="login-section" hidden>
       <div class="rounded-2xl p-6 bg-[var(--card)] border border-zinc-800 max-w-md mx-auto mt-6">
-        <h2 class="title">Accedi o crea il tuo account</h2>
-        <p class="muted mt-1">Ti mandiamo un link via email: niente password. Usa la stessa email dei tuoi acquisti per ritrovarli.</p>
+        <h2 class="title">Sign in or create your account</h2>
+        <p class="muted mt-1">We’ll email you a link, no password needed. Use the email you bought with to find your purchases.</p>
         <form id="login-form" class="mt-4">
           <label class="lbl" for="email">Email</label>
-          <input type="email" id="email" class="fld" placeholder="tua@email.it" required autocomplete="email">
-          <button type="submit" class="mt-5 w-full btn-accent font-extrabold rounded-full py-3 active:scale-95 transition disabled:opacity-50">Inviami il link</button>
+          <input type="email" id="email" class="fld" placeholder="you@email.com" required autocomplete="email">
+          <button type="submit" class="mt-5 w-full btn-accent font-extrabold rounded-full py-3 active:scale-95 transition disabled:opacity-50">Send me the link</button>
         </form>
         <p id="login-status" class="text-sm text-zinc-300 mt-3" role="status"></p>
       </div>
     </section>
 
     <section id="account-section" hidden>
-      <p class="muted">Accesso con <span id="account-email" class="text-zinc-200"></span></p>
+      <p class="muted">Signed in as <span id="account-email" class="text-zinc-200"></span></p>
       <p id="purchases-status" class="text-sm text-zinc-300 mt-3" role="status"></p>
       <ul id="songs" class="space-y-2 mt-4"></ul>
-      <p id="no-songs" class="text-zinc-400 text-center py-8" hidden>Non hai ancora acquistato brani con questa email. <a href="/#sostieni" class="link">Scegli un brano</a></p>
+      <p id="no-songs" class="text-zinc-400 text-center py-8" hidden>You haven’t bought any songs with this email yet. <a href="/#sostieni" class="link">Pick a song</a></p>
       <div id="custom-section" class="mt-8" hidden>
-        <h2 class="title">Canzoni su misura</h2>
+        <h2 class="title">Custom songs</h2>
         <ul id="custom" class="space-y-2 mt-3"></ul>
       </div>
     </section>

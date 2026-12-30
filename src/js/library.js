@@ -1,4 +1,5 @@
 // library.js — preferiti, playlist e menu del brano. Tutto resta in questo browser.
+import { t } from './i18n.js';
 import { currentSong, enqueue, playList, playNext } from './player.js';
 import { $, el, ICON, iconButton, readStore, setupDialog, share, show, songLink, songRow, toast, writeStore } from './ui.js';
 
@@ -15,7 +16,7 @@ let opened = null; // playlist mostrata: { id } propria, oppure { shared, name, 
 const find = (id) => songs.find((s) => s.id === id);
 const present = (ids) => ids.map(find).filter(Boolean);
 const isLiked = (id) => library.likes.includes(id);
-const count = (n) => `${n} ${n === 1 ? 'brano' : 'brani'}`;
+const count = (n) => t(n === 1 ? '{n} song' : '{n} songs', { n });
 const cleanName = (text) => String(text ?? '').trim().slice(0, MAX_NAME);
 
 function read() {
@@ -30,7 +31,7 @@ function read() {
 }
 
 function save() {
-  if (!writeStore(STORE, library)) toast('Il browser non permette di salvare le playlist');
+  if (!writeStore(STORE, library)) toast(t('Your browser doesn’t allow saving playlists'));
   render();
 }
 
@@ -43,7 +44,7 @@ function createPlaylist(name, ids = []) {
 
 function toggleLike(id) {
   library.likes = isLiked(id) ? library.likes.filter((x) => x !== id) : [id, ...library.likes];
-  toast(isLiked(id) ? 'Aggiunto ai preferiti' : 'Tolto dai preferiti');
+  toast(isLiked(id) ? t('Added to favourites') : t('Removed from favourites'));
   save();
 }
 
@@ -54,7 +55,7 @@ export function paintLikes() {
     const on = !!id && isLiked(id);
     button.innerHTML = on ? ICON.heartOn : ICON.heart;
     button.setAttribute('aria-pressed', on);
-    button.setAttribute('aria-label', on ? 'Togli dai preferiti' : 'Aggiungi ai preferiti');
+    button.setAttribute('aria-label', on ? t('Remove from favourites') : t('Add to favourites'));
   });
 }
 
@@ -64,7 +65,7 @@ function playlistRow(name, ids, onOpen) {
   const button = el('button', 'w-full list-card text-left active:scale-95 transition');
   button.type = 'button';
   const icon = el('span', 'w-11 h-11 rounded-lg bg-[var(--card2)] shrink-0 flex items-center justify-center accent-text');
-  icon.innerHTML = name === 'Preferiti' ? ICON.heartOn : ICON.play;
+  icon.innerHTML = name === t('Favourites') ? ICON.heartOn : ICON.play;
   const text = el('span', 'min-w-0');
   text.append(el('span', 'block font-bold truncate', name), el('span', 'block note', count(present(ids).length)));
   button.append(icon, text);
@@ -75,7 +76,7 @@ function playlistRow(name, ids, onOpen) {
 
 function render() {
   $('#playlists').replaceChildren(
-    playlistRow('Preferiti', library.likes, () => openPlaylist({ id: FAVORITES })),
+    playlistRow(t('Favourites'), library.likes, () => openPlaylist({ id: FAVORITES })),
     ...library.playlists.map((p) => playlistRow(p.name, p.songs, () => openPlaylist({ id: p.id }))),
   );
   paintLikes();
@@ -85,7 +86,7 @@ function render() {
 // --- Finestra di una playlist ---
 function view() {
   if (opened.shared) return opened;
-  if (opened.id === FAVORITES) return { name: 'Preferiti', songs: library.likes };
+  if (opened.id === FAVORITES) return { name: t('Favourites'), songs: library.likes };
   return library.playlists.find((p) => p.id === opened.id);
 }
 
@@ -102,7 +103,7 @@ function renderPlaylist() {
   const own = !opened.shared && opened.id !== FAVORITES;
 
   $('#plName').textContent = playlist.name;
-  $('#plInfo').textContent = opened.shared ? `${count(list.length)} · condivisa con te` : count(list.length);
+  $('#plInfo').textContent = opened.shared ? t('{count} · shared with you', { count: count(list.length) }) : count(list.length);
   $('#plEmpty').hidden = list.length > 0;
   $('#plPlay').disabled = $('#plShuffle').disabled = !list.length;
   $('#plShare').hidden = !list.length;
@@ -114,13 +115,13 @@ function renderPlaylist() {
     playing: song.id === currentSong()?.id,
     onPlay: () => playList(ids, i),
     buttons: opened.shared ? [] : [
-      ...(i > 0 ? [iconButton('up', `Sposta prima ${song.title}`, () => {
+      ...(i > 0 ? [iconButton('up', t('Move up {title}', { title: song.title }), () => {
         const order = playlist.songs.filter(find);
         [order[i - 1], order[i]] = [order[i], order[i - 1]];
         if (own) playlist.songs = order; else library.likes = order;
         save();
       })] : []),
-      iconButton('remove', `Togli ${song.title}`, () => {
+      iconButton('remove', t('Remove {title}', { title: song.title }), () => {
         if (own) playlist.songs = playlist.songs.filter((id) => id !== song.id);
         else library.likes = library.likes.filter((id) => id !== song.id);
         save();
@@ -226,26 +227,26 @@ export function setupLibrary(published, openSong) {
     if (!name) return;
     createPlaylist(name, [menuSong.id]);
     $('#addTo').close();
-    toast(`Aggiunto a “${name}”`);
+    toast(t('Added to “{name}”', { name }));
   });
 
   const ids = () => present(view().songs).map((s) => s.id);
   $('#plPlay').addEventListener('click', () => playList(ids(), 0, { random: false }));
   $('#plShuffle').addEventListener('click', () => playList(ids(), 0, { random: true }));
-  $('#plShare').addEventListener('click', () => share(`${view().name} · playlist di brani di Azyria`, playlistLink(view())));
+  $('#plShare').addEventListener('click', () => share(t('{name} · a playlist of songs by Azyria', { name: view().name }), playlistLink(view())));
   $('#plSave').addEventListener('click', () => {
     opened = { id: createPlaylist(opened.name, opened.songs).id };
     renderPlaylist();
-    toast('Playlist salvata');
+    toast(t('Playlist saved'));
   });
   $('#plRename').addEventListener('click', () => {
-    const name = cleanName(prompt('Nuovo nome della playlist:', view().name));
+    const name = cleanName(prompt(t('New playlist name:'), view().name));
     if (!name) return;
     view().name = name;
     save();
   });
   $('#plDelete').addEventListener('click', () => {
-    if (!confirm(`Eliminare la playlist “${view().name}”?`)) return;
+    if (!confirm(t('Delete the playlist “{name}”?', { name: view().name }))) return;
     library.playlists = library.playlists.filter((p) => p.id !== opened.id);
     save();
   });
