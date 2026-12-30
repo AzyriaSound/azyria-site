@@ -180,6 +180,19 @@ const SITE_TEXTS = { ui: 40, bio: 8 }; // quante righe per richiesta al modello
 
 const placeholders = (text) => (text.match(/\{\w+\}/g) ?? []).sort().join();
 
+// Il traduttore a volte infila in una frase caratteri di un altro alfabeto: quelle frasi restano in inglese.
+// Sono ammessi l'alfabeto latino e quelli usati per almeno il 2% delle lettere della lingua.
+const SCRIPTS = ['Arabic', 'Armenian', 'Bengali', 'Cyrillic', 'Devanagari', 'Ethiopic', 'Georgian', 'Greek', 'Gujarati',
+  'Gurmukhi', 'Han', 'Hangul', 'Hebrew', 'Hiragana', 'Kannada', 'Katakana', 'Khmer', 'Lao', 'Malayalam', 'Myanmar',
+  'Sinhala', 'Tamil', 'Telugu', 'Thai', 'Tibetan'].map((name) => new RegExp(`\\p{Script=${name}}`, 'gu'));
+
+function withoutStrayScripts(texts) {
+  const all = Object.values(texts).join('');
+  const letters = all.match(/\p{L}/gu)?.length ?? 0;
+  const strays = SCRIPTS.filter((script) => (all.match(script)?.length ?? 0) < letters * 0.02);
+  return Object.fromEntries(Object.entries(texts).filter(([, line]) => !strays.some((script) => line.match(script))));
+}
+
 async function siteTexts(to, name, url, env, ctx) {
   if (!AUTOMATIC_LANGUAGES.includes(to)) return json({ error: 'Lingua non disponibile' }, 404);
   const file = await env.ASSETS.fetch(new URL(`/texts/${name}.json`, url));
@@ -199,7 +212,7 @@ async function siteTexts(to, name, url, env, ctx) {
     ctx.waitUntil(work.catch(() => {}));
     texts = await work;
   }
-  return json({ texts }, 200, { 'Cache-Control': 'public, max-age=300' });
+  return json({ texts: withoutStrayScripts(texts) }, 200, { 'Cache-Control': 'public, max-age=300' });
 }
 
 export default {
