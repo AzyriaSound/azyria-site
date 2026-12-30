@@ -4,6 +4,8 @@ import { TAGS } from './config.js';
 import { hasTimes, languageOptions, parseLrc } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
 import { allTags, cleanTags, escapeHtml as esc, tagKey } from './text.js';
+import { coverUrl, fmt, ICON } from './ui.js';
+import { driveReady, loadDrive, pickFromDrive } from './drive.js';
 import JSZip from './vendor/jszip.js';
 
 // --- Riferimenti DOM ---
@@ -83,6 +85,7 @@ function showAdmin() {
   loadSongs();
   loadTypes();
   loadInbox();
+  if (driveReady) loadDrive().catch((err) => console.warn('Google Drive:', err.message));
 }
 
 // --- Login ---
@@ -104,6 +107,7 @@ logoutBtn.addEventListener('click', async () => {
   await supabase.auth.signOut();
   loginSection.hidden = false;
   adminSection.hidden = true;
+  closePlayer();
   setMenuAdmin(false);
   setMenu(false);
 });
@@ -113,7 +117,8 @@ logoutBtn.addEventListener('click', async () => {
 async function encodeStream(masterBlob, onProgress) {
   const { Mp3Encoder } = await import('./vendor/lamejs.js');
   const ctx = new OfflineAudioContext(2, 1, 44100);
-  const pcm = await ctx.decodeAudioData(await masterBlob.arrayBuffer());
+  const pcm = await ctx.decodeAudioData(await masterBlob.arrayBuffer())
+    .catch(() => { throw new Error('Il file non contiene un audio leggibile'); });
   const masterKbps = (masterBlob.size * 8) / pcm.duration / 1000;
   const encoder = new Mp3Encoder(2, 44100, masterKbps > 160 ? 128 : 96);
 
@@ -288,11 +293,10 @@ async function importSong(group, status) {
   return data.id;
 }
 
-filesInput.addEventListener('change', async () => {
-  const list = [...filesInput.files];
-  filesInput.value = ''; // così si può riscegliere lo stesso file dopo un errore
-  if (!list.length) return;
-  filesInput.disabled = true;
+const driveBtn = $('#drive-btn');
+
+async function importFiles(list) {
+  filesInput.disabled = driveBtn.disabled = true;
   uploadStatus.textContent = 'Lettura dei file...';
 
   const loaded = [];
@@ -313,18 +317,39 @@ filesInput.addEventListener('change', async () => {
     console.error(err);
     problems.push('Errore: ' + err.message);
   }
-  filesInput.disabled = false;
+  filesInput.disabled = driveBtn.disabled = false;
 
   const done = loaded.length === 1 ? '1 brano caricato in Limbo.' : loaded.length ? `${loaded.length} brani caricati in Limbo.` : '';
   uploadStatus.textContent = [done, ...problems].filter(Boolean).join(' ');
   await loadSongs();
   // Con un solo brano si passa subito al controllo dei dati letti.
   if (loaded.length === 1) openWiz(loaded[0]);
+}
+
+filesInput.addEventListener('change', () => {
+  const list = [...filesInput.files];
+  filesInput.value = ''; // così si può riscegliere lo stesso file dopo un errore
+  if (list.length) importFiles(list);
 });
 
-// --- Bottone Drive (simulato) ---
-$('#drive-btn')?.addEventListener('click', () => {
-  toast('Simulazione: in produzione i file arrivano dalla Drive API tramite il tuo server.');
+// --- Google Drive ---
+if (!driveReady) $('#drive-note').textContent = 'Da attivare: manca il collegamento con Google';
+
+driveBtn.addEventListener('click', async () => {
+  if (!driveReady) {
+    toast('Il collegamento con Google Drive non è ancora attivo.');
+    return;
+  }
+  driveBtn.disabled = true;
+  try {
+    const files = await pickFromDrive((text) => { uploadStatus.textContent = text; });
+    driveBtn.disabled = false;
+    if (files.length) await importFiles(files);
+  } catch (err) {
+    console.error(err);
+    uploadStatus.textContent = 'Google Drive: ' + err.message;
+  }
+  driveBtn.disabled = false;
 });
 
 // --- Elenchi dei brani ---
@@ -344,14 +369,16 @@ async function loadSongs() {
   $('#limbo').innerHTML = limbo.map((s) => songItem(s, 'Controlla e pubblica')).join('');
   $('#published').innerHTML = published.map((s) => songItem(s, 'Modifica')).join('');
   loadInstrumentals();
+  paintPreview();
 }
 
 // Ciò che manca si vede già dall'elenco.
 function missing(song) {
+  const sung = !song.is_instrumental;
   return [
-    !song.lyrics && !song.synced_lyrics && 'testo',
-    !hasTimes(song.synced_lyrics) && 'testo sincronizzato',
-    !song.language && 'lingua',
+    sung && !song.lyrics && !song.synced_lyrics && 'testo',
+    sung && !hasTimes(song.synced_lyrics) && 'testo sincronizzato',
+    sung && !song.language && 'lingua',
     !song.tags?.length && 'tag',
     !song.cover_path && 'copertina',
   ].filter(Boolean);
@@ -363,32 +390,262 @@ function songItem(song, action) {
     <li class="flex flex-wrap items-center justify-end gap-3 p-3 rounded-xl bg-[var(--card)]">
       <div class="min-w-0 basis-full sm:basis-0 grow">
         <p class="font-bold truncate">${esc(song.title)}</p>
-        <p class="text-xs text-zinc-400">${esc(gaps.length ? 'Manca: ' + gaps.join(', ') : 'Dati completi')}</p>
+        <p class="text-xs text-zinc-400">${esc((song.is_instrumental ? 'Strumentale · ' : '') + (gaps.length ? 'Manca: ' + gaps.join(', ') : 'Dati completi'))}</p>
       </div>
-      <button type="button" class="preview-btn shrink-0 w-10 h-10 rounded-full bg-[var(--card2)] flex items-center justify-center active:scale-95 transition" data-id="${song.id}" aria-label="Ascolta ${esc(song.title)}">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-      </button>
+      <button type="button" class="preview-btn shrink-0 w-10 h-10 rounded-full bg-[var(--card2)] flex items-center justify-center active:scale-95 transition" data-id="${song.id}"></button>
       <button type="button" class="wiz-btn shrink-0 bg-[var(--violet)] font-bold rounded-full px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}">${action}</button>
+      <button type="button" class="files-btn chip shrink-0 active:scale-95" data-id="${song.id}" aria-label="File di ${esc(song.title)}: scarica o cambia">File</button>
       <button type="button" class="del-btn shrink-0 rounded-full border border-red-500/50 text-red-300 font-bold px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}" aria-label="Elimina ${esc(song.title)}">Elimina</button>
     </li>`;
 }
 
-// Un solo ascolto alla volta: un secondo tocco lo ferma.
+// --- Player ---
+// Un solo ascolto alla volta: il tasto accanto al brano e quello del player fanno la stessa cosa.
 const preview = new Audio();
+let playing = null; // brano caricato nel player
+
 async function togglePreview(id) {
-  if (preview.dataset.id === id && !preview.paused) {
-    preview.pause();
+  if (playing?.id === id && !preview.error) {
+    if (preview.paused) await startPreview();
+    else preview.pause();
     return;
   }
   const song = songs.find((s) => s.id === id);
-  if (!song?.stream_path) return;
+  if (!song?.stream_path) {
+    toast('Questo brano non ha un file da ascoltare.');
+    return;
+  }
+  preview.pause();
+  preview.removeAttribute('src'); // il brano di prima non deve ripartire mentre si prepara questo
+  playing = song;
+  $('#player').hidden = false;
+  $('#pTitle').textContent = song.title;
+  $('#pSub').textContent = `${song.artist} · ${song.status === 'limbo' ? 'In limbo' : 'Pubblicato'}`;
+  $('#pCover').removeAttribute('src');
+  paintPreview();
   try {
-    preview.src = await songUrl(song, 'stream', song.stream_path);
-    preview.dataset.id = id;
+    const [audio, cover] = await Promise.all([
+      songUrl(song, 'stream', song.stream_path),
+      song.cover_path && (song.status === 'limbo' ? limboUrl(song.cover_path).catch(() => null) : coverUrl(song)),
+    ]);
+    if (playing !== song) return; // nel frattempo è stato scelto un altro brano
+    if (cover) $('#pCover').src = cover;
+    preview.src = audio;
+    await startPreview();
+  } catch (err) {
+    toast('Ascolto non disponibile: ' + err.message);
+  }
+}
+
+async function startPreview() {
+  try {
     await preview.play();
   } catch (err) {
-    if (err.name !== 'AbortError') toast('Anteprima non disponibile: ' + err.message);
+    // Cambiare brano in fretta interrompe il precedente: non è un errore.
+    if (err.name !== 'AbortError') toast('Ascolto non disponibile: ' + err.message);
   }
+}
+
+function closePlayer() {
+  playing = null;
+  preview.pause();
+  preview.removeAttribute('src');
+  preview.load();
+  $('#player').hidden = true;
+  paintPreview();
+}
+
+function paintPreview() {
+  const on = !preview.paused;
+  document.querySelectorAll('.preview-btn').forEach((button) => {
+    const active = on && button.dataset.id === playing?.id;
+    button.innerHTML = active ? ICON.pause : ICON.play;
+    button.setAttribute('aria-label', `${active ? 'Metti in pausa' : 'Ascolta'} ${songs.find((s) => s.id === button.dataset.id)?.title ?? ''}`);
+  });
+  $('#pBtn').innerHTML = on ? ICON.pause : ICON.play;
+  $('#pBtn').setAttribute('aria-label', on ? 'Pausa' : 'Play');
+  paintPreviewTime();
+}
+
+function paintPreviewTime() {
+  const { currentTime, duration } = preview;
+  $('#tNow').textContent = currentTime ? fmt(currentTime) : '0:00';
+  $('#tDur').textContent = fmt(duration || playing?.duration_s);
+  if (!$('#seek').matches(':active')) $('#seek').value = duration ? (currentTime / duration) * 1000 : 0;
+}
+
+for (const event of ['play', 'pause', 'ended', 'emptied']) preview.addEventListener(event, paintPreview);
+for (const event of ['timeupdate', 'loadedmetadata']) preview.addEventListener(event, paintPreviewTime);
+$('#seek').addEventListener('change', (e) => {
+  if (preview.duration) preview.currentTime = (e.target.value / 1000) * preview.duration;
+});
+$('#pBtn').addEventListener('click', () => { if (playing) togglePreview(playing.id); });
+$('#pClose').addEventListener('click', closePlayer);
+
+// --- File di un brano ---
+const filesDialog = $('#files');
+
+const fileName = (text) => text.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim();
+
+// Solo i file che esistono. I testi sono salvati nel database: il file si crea al momento.
+function songFiles(song) {
+  const name = fileName(`${song.artist} - ${song.title}`);
+  const coverType = extension(song.cover_path ?? '') || 'jpg';
+  const text = (content) => async () => new Blob([content], { type: 'text/plain' });
+  return [
+    song.master_path && { label: 'Brano (MP3)', replace: replaceMaster, name: `${name}.mp3`, get: () => download(masterBucket(song), song.master_path) },
+    song.instrumental_path && { label: 'Versione strumentale (MP3)', replace: replaceInstrumental, name: `${name} (strumentale).mp3`, get: () => download('masters', song.instrumental_path) },
+    song.cover_path && { label: 'Copertina', name: `${name}.${coverType}`, get: () => download(song.status === 'limbo' ? 'limbo' : 'covers', song.cover_path) },
+    hasTimes(song.synced_lyrics) && { label: 'Testo sincronizzato (.lrc)', name: `${name}.lrc`, get: text(song.synced_lyrics) },
+    song.lyrics && { label: 'Testo (.txt)', name: `${name}.txt`, get: text(song.lyrics) },
+  ].filter(Boolean);
+}
+
+function saveFile(blob, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+function openFiles(id) {
+  const song = songs.find((s) => s.id === id);
+  if (!song) return;
+  const files = songFiles(song);
+  $('#fTitle').textContent = `File di "${song.title}"`;
+  $('#fStatus').textContent = files.length ? '' : 'Questo brano non ha file.';
+
+  // Un'operazione alla volta, con i pulsanti fermi finché non è finita.
+  const run = async (work, doing = 'Preparazione del download...', done = 'Download pronto.', failed = 'Download non riuscito: ') => {
+    const buttons = filesDialog.querySelectorAll('li button, li input, #fAll');
+    buttons.forEach((b) => { b.disabled = true; });
+    $('#fStatus').textContent = doing;
+    try {
+      await work();
+      $('#fStatus').textContent = done;
+    } catch (err) {
+      console.error(err);
+      $('#fStatus').textContent = failed + err.message;
+    }
+    buttons.forEach((b) => { b.disabled = false; });
+  };
+
+  const change = async (replace, mp3) => {
+    let changed = false;
+    await run(async () => {
+      await replace(song, mp3, (text) => { $('#fStatus').textContent = text; });
+      changed = true;
+    }, 'Lettura del file...', '', 'MP3 non cambiato: ');
+    if (!changed) return;
+    await loadSongs();
+    if (!filesDialog.open) return;
+    filesDialog.close();
+    openFiles(id);
+    $('#fStatus').textContent = 'MP3 aggiornato.';
+  };
+
+  $('#fList').replaceChildren(...files.map((file) => {
+    const li = document.createElement('li');
+    li.className = 'flex items-center justify-between gap-3 py-3 border-b border-zinc-800';
+    const label = document.createElement('span');
+    label.textContent = file.label;
+    const button = document.createElement('button');
+    Object.assign(button, { type: 'button', className: 'chip shrink-0 active:scale-95 disabled:opacity-50', textContent: 'Scarica' });
+    button.setAttribute('aria-label', `Scarica: ${file.label}`);
+    button.addEventListener('click', () => run(async () => saveFile(await file.get(), file.name)));
+    const actions = document.createElement('span');
+    actions.className = 'flex flex-wrap justify-end gap-2';
+    actions.append(button);
+    if (file.replace) actions.append(mp3Picker('Cambia', `Cambia: ${file.label}`, (mp3) => change(file.replace, mp3)));
+    li.append(label, actions);
+    return li;
+  }));
+  if (song.status === 'published' && !song.is_instrumental && !song.instrumental_path) {
+    const li = document.createElement('li');
+    li.className = 'flex items-center justify-between gap-3 py-3 border-b border-zinc-800';
+    li.append('Versione strumentale (MP3)', mp3Picker('Carica', 'Carica: versione strumentale', (mp3) => change(replaceInstrumental, mp3)));
+    $('#fList').append(li);
+  }
+  $('#fAll').hidden = files.length < 2;
+  $('#fAll').onclick = () => run(async () => {
+    const zip = new JSZip();
+    for (const file of files) zip.file(file.name, await file.get());
+    // MP3 e immagini sono già compressi: comprimerli di nuovo farebbe solo perdere tempo.
+    saveFile(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), `${fileName(`${song.artist} - ${song.title}`)}.zip`);
+  });
+  filesDialog.showModal();
+}
+
+$('#fClose').addEventListener('click', () => filesDialog.close());
+
+// Pulsante che fa scegliere un MP3 dal computer.
+function mp3Picker(text, description, onFile) {
+  const label = document.createElement('label');
+  label.className = 'chip shrink-0 cursor-pointer active:scale-95 has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2';
+  label.textContent = text;
+  const input = document.createElement('input');
+  Object.assign(input, { type: 'file', accept: '.mp3,audio/mpeg', className: 'sr-only' });
+  input.setAttribute('aria-label', description);
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    if (extension(file.name) === 'mp3') onFile(file);
+    else toast('Serve un file MP3.');
+  });
+  label.append(input);
+  return label;
+}
+
+// Cambia l'MP3 di un brano e la sua versione per l'ascolto. I dati del sito valgono più di quelli
+// del file nuovo, che riempie solo quelli mancanti.
+async function replaceMaster(song, file, status) {
+  const mp3 = new Blob([file], { type: TYPES.mp3 });
+  const buffer = await mp3.arrayBuffer();
+  const found = mergeDetails(readMp3(buffer));
+  const stream = await encodeStream(mp3, (n) => status(`Preparazione versione streaming... ${n}%`));
+
+  const values = { duration_s: stream.duration };
+  if (!song.story && found.story) values.story = found.story;
+  if (!song.tags?.length && found.tags?.length) values.tags = cleanTags(found.tags, allTags(songs));
+  if (!song.is_instrumental) {
+    if (!song.language && found.language) values.language = found.language;
+    if (!song.lyrics && found.lyrics) values.lyrics = found.lyrics;
+    if (!hasTimes(song.synced_lyrics) && found.synced) values.synced_lyrics = found.synced;
+  }
+
+  // Nomi nuovi: finché il brano non è aggiornato restano in uso i file di prima, e nessuna memoria
+  // del browser può far sentire ancora quelli.
+  status('Caricamento del nuovo MP3...');
+  const limbo = song.status === 'limbo';
+  const buckets = { master: masterBucket(song), stream: limbo ? 'limbo' : 'stream' };
+  const version = Date.now();
+  values.master_path = `${song.slug}-master-${version}.mp3`;
+  values.stream_path = `${song.slug}-stream-${version}.mp3`;
+  await uploadTo(buckets.master, values.master_path, writeMp3(buffer, { ...song, ...values }, await currentCover(song)));
+  await uploadTo(buckets.stream, values.stream_path, stream.blob);
+  const { data, error } = await supabase.from('songs').update(values).eq('id', song.id).select().single();
+  if (error) throw error;
+
+  if (playing?.id === song.id) closePlayer();
+  const old = [[buckets.master, song.master_path], [buckets.stream, song.stream_path]];
+  Object.assign(song, data);
+  for (const [bucket, path] of old) {
+    if (!path) continue;
+    const { error: rmErr } = await supabase.storage.from(bucket).remove([path]);
+    if (rmErr) console.warn('Vecchio file non eliminato:', path, rmErr);
+  }
+  // I dati presi dal file nuovo valgono anche per la versione strumentale.
+  if (song.instrumental_path) await retagFiles(song);
+}
+
+async function replaceInstrumental(song, file, status = () => {}) {
+  status('Caricamento della versione strumentale...');
+  const path = `${song.slug}-strumentale.mp3`;
+  await uploadTo('masters', path, writeMp3(await file.arrayBuffer(), instrumentalDetails(song), await currentCover(song)));
+  const { error } = await supabase.from('songs').update({ instrumental_path: path }).eq('id', song.id);
+  if (error) throw error;
 }
 
 // I file di un brano in limbo stanno tutti nel bucket privato limbo.
@@ -400,6 +657,7 @@ for (const id of ['#limbo', '#published']) {
     const button = e.target.closest('button');
     if (button?.matches('.wiz-btn')) openWiz(button.dataset.id);
     if (button?.matches('.preview-btn')) togglePreview(button.dataset.id);
+    if (button?.matches('.files-btn')) openFiles(button.dataset.id);
     if (button?.matches('.del-btn')) askDelete(button.dataset.id);
   });
 }
@@ -407,44 +665,27 @@ for (const id of ['#limbo', '#published']) {
 // --- Versioni strumentali ---
 // Il file va subito nel bucket privato dei master: si scarica solo dopo l'acquisto.
 function loadInstrumentals() {
-  const published = songs.filter((s) => s.status === 'published');
+  // Un brano già strumentale non ha una seconda versione, a meno che sia già in vendita.
+  const published = songs.filter((s) => s.status === 'published' && (!s.is_instrumental || s.instrumental_path));
   $('#instrumentals').replaceChildren(
-    ...(published.length ? published.map(instrumentalRow) : [inboxRow('', 'Ancora nessun brano pubblicato.')]));
+    ...(published.length ? published.map(instrumentalRow) : [inboxRow('', 'Nessun brano con testo pubblicato.')]));
 }
 
 function instrumentalRow(song) {
   const li = inboxRow(song.title, song.instrumental_path ? 'In vendita' : 'Non caricata');
-  const label = document.createElement('label');
-  label.className = 'chip inline-block mt-2';
-  label.textContent = song.instrumental_path ? 'Sostituisci MP3' : 'Carica MP3';
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = '.mp3,audio/mpeg';
-  input.className = 'sr-only';
-  input.setAttribute('aria-label', `${label.textContent} strumentale di ${song.title}`);
-  input.addEventListener('change', async () => {
-    const file = input.files[0];
-    if (!file) return;
-    if (!/\.mp3$/i.test(file.name)) {
-      toast('Serve un file MP3.');
-      return;
-    }
-    input.disabled = true;
+  const text = song.instrumental_path ? 'Cambia MP3' : 'Carica MP3';
+  const label = mp3Picker(text, `${text} strumentale di ${song.title}`, async (file) => {
+    label.querySelector('input').disabled = true;
     toast('Caricamento della versione strumentale...');
     try {
-      const path = `${song.slug}-strumentale.mp3`;
-      const tagged = writeMp3(await file.arrayBuffer(), instrumentalDetails(song), await currentCover(song));
-      await uploadTo('masters', path, tagged);
-      const { error: dbErr } = await supabase.from('songs')
-        .update({ instrumental_path: path }).eq('id', song.id);
-      if (dbErr) throw dbErr;
+      await replaceInstrumental(song, file);
       toast(`Strumentale di "${song.title}" in vendita.`);
     } catch (err) {
       toast('Errore: ' + err.message);
     }
     loadSongs();
   });
-  label.append(input);
+  label.classList.add('inline-block', 'mt-2');
   li.append(label);
   return li;
 }
@@ -582,7 +823,7 @@ async function confirmDelete() {
     loadSongs();
     return;
   }
-  if (preview.dataset.id === song.id) preview.pause();
+  if (playing?.id === song.id) closePlayer();
   delDialog.close();
   toast((data.kept ? `"${song.title}" tolto dal sito. Il file resta per chi lo ha comprato o lo sta pagando.` : `"${song.title}" eliminato.`)
     + (data.clean ? '' : ' Un file però è rimasto nell’archivio.'));
@@ -614,6 +855,8 @@ function openWiz(songId) {
   $('#wSave').textContent = limbo ? 'Salva senza pubblicare' : 'Salva le modifiche';
   $('#wT').value = item.title || '';
   $('#wA').value = item.artist || 'Azyria';
+  $(item.is_instrumental ? '#wInstr' : '#wSung').checked = true;
+  paintKind();
   $('#wLang').value = item.language || '';
   $('#wL').value = item.lyrics || '';
   $('#wLrc').value = item.synced_lyrics || '';
@@ -631,6 +874,11 @@ function openWiz(songId) {
   $('#wiz').classList.remove('hidden');
   $('#wForm').scrollTop = 0;
   document.body.style.overflow = 'hidden';
+}
+
+// Per un brano strumentale i campi dei testi non servono.
+function paintKind() {
+  $('#wTexts').hidden = $('#wInstr').checked;
 }
 
 function closeWiz() {
@@ -709,11 +957,13 @@ async function readFromMp3() {
     const filled = [];
     const put = (id, value, name) => { if (value) { $(id).value = value; filled.push(name); } };
     if (!$('#wT').value.trim()) put('#wT', found.title, 'titolo');
-    put('#wL', found.lyrics, 'testo');
-    // L'MP3 non conserva le righe vuote: se il resto è uguale, si tiene il testo già impaginato.
-    const timed = (lrc) => JSON.stringify(parseLrc(lrc ?? '').filter((line) => !line.gap));
-    if (timed(found.synced) !== timed($('#wLrc').value)) put('#wLrc', found.synced, 'testo sincronizzato');
-    put('#wLang', found.language, 'lingua');
+    if (!$('#wInstr').checked) {
+      put('#wL', found.lyrics, 'testo');
+      // L'MP3 non conserva le righe vuote: se il resto è uguale, si tiene il testo già impaginato.
+      const timed = (lrc) => JSON.stringify(parseLrc(lrc ?? '').filter((line) => !line.gap));
+      if (timed(found.synced) !== timed($('#wLrc').value)) put('#wLrc', found.synced, 'testo sincronizzato');
+      put('#wLang', found.language, 'lingua');
+    }
     put('#wS', found.story, 'storia');
     if (found.tags?.length) { setTags(cleanTags([...formTags(), ...found.tags])); filled.push('tag'); }
     wizStatus(filled.length ? `Letti dal file: ${filled.join(', ')}. Controlla e salva.` : 'Il file MP3 non contiene altri dati.');
@@ -734,8 +984,9 @@ const coverBytes = async (blob) => ({
   bytes: new Uint8Array(await blob.arrayBuffer()),
 });
 
+// La versione strumentale porta anche i testi del brano, per chi vuole cantarci sopra.
 const instrumentalDetails = (song) =>
-  ({ title: `${song.title} (strumentale)`, artist: song.artist, tags: song.tags, story: song.story, language: null, lyrics: null, synced_lyrics: null });
+  ({ ...song, title: `${song.title} (strumentale)` });
 
 // Aggiorna i dati dentro gli MP3 in vendita, senza toccare l'audio.
 async function retagFiles(song) {
@@ -749,12 +1000,14 @@ async function retagFiles(song) {
 }
 
 function readForm() {
-  const synced = $('#wLrc').value.trim();
+  const instrumental = $('#wInstr').checked;
+  const synced = instrumental ? '' : $('#wLrc').value.trim();
   const values = {
+    is_instrumental: instrumental,
     title: $('#wT').value.trim(),
     artist: $('#wA').value.trim() || 'Azyria',
-    language: $('#wLang').value || null,
-    lyrics: $('#wL').value.trim() || (synced ? plainText(synced) : null),
+    language: (!instrumental && $('#wLang').value) || null,
+    lyrics: (!instrumental && $('#wL').value.trim()) || (synced ? plainText(synced) : null),
     synced_lyrics: synced || null,
     story: $('#wS').value.trim() || null,
     tags: formTags(),
@@ -821,6 +1074,8 @@ async function submitWiz(e) {
   const publishing = e.submitter === $('#wPublish');
   try {
     if (publishing && !formTags().length) throw new Error('Aggiungi almeno un tag.');
+    if ($('#wInstr').checked && (item.lyrics || item.synced_lyrics)
+      && !confirm('Come brano strumentale perderà il testo e il testo sincronizzato già salvati, anche nel file MP3. Continuare?')) return;
     $('#wFields').disabled = true;
     await saveSong(item);
     if (publishing) await publishSong(item);
@@ -842,6 +1097,7 @@ async function submitWiz(e) {
 $('#wForm').addEventListener('submit', submitWiz);
 $('#wClose').addEventListener('click', closeWiz);
 $('#wRead').addEventListener('click', readFromMp3);
+for (const id of ['#wSung', '#wInstr']) $(id).addEventListener('change', paintKind);
 $('#wTags').addEventListener('input', paintTagChips);
 $('#wCov').addEventListener('change', (e) => pickCover(e.target.files[0]));
 $('#wLrcFile').addEventListener('change', (e) => pickLrc(e.target.files[0]));
