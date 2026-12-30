@@ -129,9 +129,13 @@ export const allTags = (songs) =>
 export const mainTag = (song) =>
   song.is_instrumental ? INSTRUMENTAL : LANGUAGE_TAGS.get(song.language === 'zh-TW' ? 'zh' : song.language) ?? null;
 
+// Un brano nato strumentale non ha una lingua né un dialetto.
+export const needsVoice = (tag) => ['Lingua', 'Dialetto'].includes(categoryOf(tag));
+
 export function songTags(song, known = []) {
   const main = mainTag(song);
-  const tags = cleanTags(song.tags ?? [], known).filter((tag) => tag !== INSTRUMENTAL || song.is_instrumental);
+  const tags = cleanTags(song.tags ?? [], known).filter((tag) =>
+    song.is_instrumental ? !needsVoice(tag) : tag !== INSTRUMENTAL);
   return main && !tags.includes(main) ? [...tags, main] : tags;
 }
 

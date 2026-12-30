@@ -141,6 +141,18 @@
     <fieldset id="wFields" class="min-w-0">
       <button type="button" id="wRead" class="chip mt-3">Leggi i dati dal file MP3</button>
 
+      <details id="wCopy" class="rounded-xl border border-zinc-700 mt-3">
+        <summary class="cursor-pointer px-3 py-2 text-sm font-bold">Copia i dati da un altro brano</summary>
+        <div class="px-3 pb-3 text-sm">
+          <label class="lbl" style="margin-top:0" for="cSong">Brano da cui copiare</label>
+          <select id="cSong" class="fld"></select>
+          <label class="flex items-center gap-2 cursor-pointer font-bold mt-3"><input id="cAll" type="checkbox" class="w-4 h-4"> Seleziona tutto</label>
+          <div id="cFields" class="grid sm:grid-cols-2 gap-2 mt-2"></div>
+          <button type="button" id="cApply" class="chip mt-3 disabled:opacity-50">Copia nella scheda</button>
+          <p class="text-xs text-zinc-400 mt-2">I dati copiati sostituiscono quelli della scheda. Sito e MP3 cambiano solo quando salvi.</p>
+        </div>
+      </details>
+
       <div class="flex gap-4 items-end mt-3">
         <img id="wImg" alt="Anteprima copertina" class="w-28 h-28 object-cover rounded-xl bg-zinc-800 shrink-0">
         <div class="flex-1 min-w-0">
@@ -211,7 +223,7 @@
     <button type="button" id="fClose" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button>
   </div>
   <ul id="fList" class="mt-2"></ul>
-  <p class="text-xs text-zinc-400 mt-3">Se cambi un MP3, nel file nuovo vengono scritti i dati del sito. Quelli che sul sito mancano si prendono dal file.</p>
+  <p class="text-xs text-zinc-400 mt-3">Se cambi un MP3, nel file nuovo vengono scritti i dati del sito. Quelli che sul sito mancano si prendono dal file. Se cambi copertina o testi, si aggiornano anche gli MP3.</p>
   <button type="button" id="fAll" class="mt-4 w-full bg-white text-black font-bold rounded-full py-3 active:scale-95 transition disabled:opacity-50">Scarica tutto in uno ZIP</button>
   <p id="fStatus" role="status" class="text-sm text-zinc-300 mt-2"></p>
 </dialog>
