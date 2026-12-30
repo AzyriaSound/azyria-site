@@ -175,7 +175,7 @@ function renderCatalog() {
           <button type="button" data-like="${s.id}" class="shrink-0 icon-btn icon-btn-s accent-text"></button>
           <button type="button" data-menu="${s.id}" aria-label="${esc(t('More actions for {title}', { title: s.title }))}" class="shrink-0 icon-btn icon-btn-s text-zinc-300">${ICON.more}</button>
         </div>
-        <p class="muted mt-1 line-clamp-3">${esc(s.story)}</p>
+        ${s.story ? `<p class="muted mt-1 line-clamp-3">${esc(s.story)}</p>` : ''}
         <div class="flex items-center justify-between gap-3 mt-3">
           <button class="open-modal text-sm font-bold link active:scale-95 transition" data-id="${s.id}">${esc(t('Song details'))}</button>
           ${s.master_path ? cartButton('download', s.id, 'chip active:scale-95') : ''}

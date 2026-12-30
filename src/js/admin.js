@@ -1,8 +1,8 @@
 // admin.js — logica del backoffice con grafica del prototipo
-import { fetchEventTypes, publicUrl, supabase } from './api.js';
+import { fetchEventTypes, fetchTagLists, publicUrl, supabase } from './api.js';
 import { hasTimes, languageOptions, parseLrc } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
-import { allTags, categoryOf, CATEGORIES, cleanTags, mainTag, needsVoice, OTHER, songTags, sortTags, tagKey, tagLabel } from './tags.js';
+import { allTags, categoryOf, CATEGORIES, cleanTags, englishName, isFixed, mainTag, needsVoice, OTHER, songTags, setTagLists, sortTags, tagKey, tagLabel } from './tags.js';
 import { escapeHtml as esc } from './text.js';
 import { el, ICON, toast } from './ui.js';
 import { translate } from './i18n.js';
@@ -78,7 +78,7 @@ function showAdmin() {
   adminSection.hidden = false;
   $('#site-player').hidden = false;
   setMenuAdmin(true);
-  loadSongs();
+  loadTags().then(loadSongs);
   loadTypes();
   loadInbox();
   if (driveReady) loadDrive().catch((err) => console.warn('Google Drive:', err.message));
@@ -385,6 +385,7 @@ async function loadSongs() {
   loadInstrumentals();
   refreshPlayer();
   paintPreview();
+  return true;
 }
 
 // Il tag della lingua si aggiunge da solo: non basta a descrivere il brano.
@@ -824,6 +825,145 @@ $('#types').addEventListener('submit', async (e) => {
     : error.code === '23505' ? 'La stessa voce compare due volte.' : 'Errore: ' + error.message;
 });
 
+// --- Tag delle categorie ---
+let tagLists = null; // elenchi personalizzati già salvati; null finché non sono stati letti
+let tagsOpened = ''; // contenuto dell'elenco appena aperto
+
+async function loadTags() {
+  try {
+    tagLists = await fetchTagLists();
+    buildCategories();
+  } catch (err) {
+    $('#tlStatus').textContent = 'Elenchi dei tag non disponibili, ricarica la pagina: ' + err.message;
+  }
+  $('#tlCategory').replaceChildren(...CATEGORIES.map(({ name }) => new Option(name)));
+  for (const id of ['#tlCategory', '#tlAdd', '#tlSave']) $(id).disabled = !tagLists;
+  openTagList();
+}
+
+function tagRow(tag) {
+  const li = el('li', 'grid grid-cols-[1fr_1fr_auto] items-center gap-2');
+  const field = (value, label, required) => {
+    const input = el('input', 'fld min-w-0');
+    Object.assign(input, { value, required, maxLength: 40, placeholder: label });
+    input.style.marginTop = 0;
+    input.setAttribute('aria-label', label);
+    return input;
+  };
+  const label = tag ? tagLabel(tag) : '';
+  const remove = el('button', 'chip shrink-0', '×');
+  remove.type = 'button';
+  remove.setAttribute('aria-label', label ? `Togli ${label}` : 'Togli questo tag');
+  remove.addEventListener('click', () => li.remove());
+  li.append(field(label, 'Nome', true), field(tag ? englishName(label) ?? '' : '', 'In inglese', false), remove);
+  if (tag) li.dataset.tag = tag;
+  return li;
+}
+
+const tagRows = () => [...$('#tlList').children].map((li) => {
+  const [name, en] = [...li.querySelectorAll('input')].map((input) => input.value.trim().replace(/\s+/g, ' '));
+  return { old: li.dataset.tag, name, en };
+});
+
+function openTagList() {
+  const { tags } = CATEGORIES.find(({ name }) => name === $('#tlCategory').value);
+  const fixed = tags.filter(isFixed).map(tagLabel);
+  $('#tlFixed').textContent = fixed.length ? `Fissi, perché seguono la lingua o il tipo del brano: ${fixed.join(', ')}.` : '';
+  $('#tlList').replaceChildren(...tags.filter((tag) => !isFixed(tag)).map(tagRow));
+  tagsOpened = JSON.stringify(tagRows());
+  $('#tlCategory').dataset.open = $('#tlCategory').value;
+}
+
+// Un tag sta in una sola categoria, perché la categoria si ricava dal nome.
+function checkTagRows(category, rows) {
+  const seen = new Set();
+  for (const { old, name } of rows) {
+    if (!name) throw new Error('C’è un tag senza nome.');
+    if (/[,;#]/.test(name)) throw new Error(`"${name}": virgole, punti e virgola e # non si possono usare.`);
+    const key = tagKey(name).replace(/[\s'’‘-]/g, '');
+    if (!key) throw new Error(`"${name}" non è un nome valido.`);
+    if (seen.has(key)) throw new Error(`"${name}" compare due volte.`);
+    seen.add(key);
+    if (old && tagLabel(old) === name) continue;
+    const owner = categoryOf(name);
+    if (isFixed(cleanTags([name])[0]) || (owner !== OTHER && owner !== category)) throw new Error(`"${name}" è già in ${owner}.`);
+  }
+}
+
+// I nuovi elenchi valgono prima per i brani e poi si salvano: se qualcosa si ferma, basta salvare di nuovo.
+async function saveTagList(e) {
+  e.preventDefault();
+  const status = (text) => { $('#tlStatus').textContent = text; };
+  const category = $('#tlCategory').value;
+  const controls = [...$('#tagLists').querySelectorAll('input, button, select')];
+  const before = tagLists;
+  try {
+    const rows = tagRows();
+    checkTagRows(category, rows);
+    if (!(await loadSongs())) throw new Error('i brani non sono disponibili.'); // con i dati più recenti
+    // Il nome completo resta quello di prima se quello mostrato non cambia: "Lavoro (momento d’ascolto)".
+    const list = rows.map(({ old, name, en }) => ({ name: old && tagLabel(old) === name ? old : name, ...(en && { en }) }));
+    const renamed = new Map(rows.map(({ old }, i) => [old, list[i].name]).filter(([old, name]) => old && old !== name));
+    const kept = new Set(rows.map(({ old }) => old));
+    const names = new Set(list.map(({ name }) => name));
+    const gone = CATEGORIES.find(({ name }) => name === category).tags
+      .filter((tag) => !isFixed(tag) && !kept.has(tag) && !names.has(tag) && songs.some((song) => song.tags?.includes(tag)));
+    if (gone.length && !confirm(`${gone.map(tagLabel).join(', ')}: ci sono brani con questi tag. Resteranno sui brani, sotto "Altri tag". Continuare?`)) return;
+
+    for (const control of controls) control.disabled = true;
+    const next = [...before.filter((item) => item.category !== category), { category, tags: list }];
+    setTagLists(next);
+    await retagSongs((tags) => tags.map((tag) => renamed.get(tag) ?? tag), status);
+    status('Salvataggio dell’elenco...');
+    const { error } = await supabase.from('tag_lists').upsert({ category, tags: list });
+    if (error) throw error;
+    tagLists = next;
+    buildCategories();
+    openTagList();
+    status('Tag salvati: il sito è già aggiornato.');
+  } catch (err) {
+    setTagLists(before);
+    status('Non riuscito: ' + err.message);
+  } finally {
+    for (const control of controls) control.disabled = false;
+  }
+  loadSongs();
+}
+
+// Porta nomi e ordine nuovi in brani, MP3 e bozze che ne hanno bisogno.
+async function retagSongs(rename, status) {
+  const known = allTags(songs.map((song) => ({ tags: rename(song.tags ?? []) })));
+  const update = (song, tags) => songTags({ ...song, tags: rename(tags ?? []) }, known);
+  const changed = songs.map((song) => [song, update(song, song.tags)])
+    .filter(([song, tags]) => JSON.stringify(tags) !== JSON.stringify(song.tags ?? []));
+  for (const [i, [song, tags]] of changed.entries()) {
+    await saveDetails(song, { tags }, null, (text) => status(`Brano ${i + 1} di ${changed.length}, "${song.title}": ${text}`));
+  }
+  for (const draft of drafts.values()) {
+    if (!draft.changes.tags) continue;
+    const song = { ...songs.find((s) => s.id === draft.song_id), ...draft.changes };
+    const changes = { ...draft.changes, tags: update(song, draft.changes.tags) };
+    const { error } = await supabase.from('song_drafts').update({ changes }).eq('song_id', draft.song_id);
+    if (error) throw error;
+    draft.changes = changes;
+  }
+}
+
+$('#tagLists').addEventListener('submit', saveTagList);
+$('#tlAdd').addEventListener('click', () => {
+  const row = tagRow();
+  $('#tlList').append(row);
+  row.querySelector('input').focus();
+});
+$('#tlCategory').addEventListener('change', (e) => {
+  if (JSON.stringify(tagRows()) !== tagsOpened && !confirm('Le modifiche a questi tag non sono salvate. Vuoi lasciarle perdere?')) {
+    e.target.value = e.target.dataset.open;
+    return;
+  }
+  $('#tlStatus').textContent = '';
+  openTagList();
+});
+
 // --- Conferma per eliminare un brano o riportarlo nel Limbo ---
 const delDialog = $('#del');
 let asking = null; // operazione da confermare: { title, again, button, run }
@@ -1068,8 +1208,12 @@ function openCategory(box, open) {
   box.lastElementChild.hidden = !open;
 }
 
-$('#wCats').append(...CATEGORIES.map(({ name, tags, groups }) =>
-  categoryBox(name, groups ? Object.entries(groups) : [['', tags]])), categoryBox(OTHER, [['', []]]));
+function buildCategories() {
+  tagFields.clear();
+  $('#wCats').replaceChildren(...CATEGORIES.map(({ name, tags, groups }) =>
+    categoryBox(name, groups ? Object.entries(groups) : [['', tags]])), categoryBox(OTHER, [['', []]]));
+}
+buildCategories();
 
 // I tag fuori elenco già usati da qualche brano.
 function paintOtherTags() {

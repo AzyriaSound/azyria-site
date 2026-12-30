@@ -58,7 +58,8 @@ export function openSongCard(id) {
   $('#mCover').src = coverUrl(song);
   $('#mTitle').textContent = song.title;
   $('#mTags').innerHTML = tagNames(song.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('');
-  $('#mStory').textContent = song.story || '—';
+  $('#mStory').textContent = song.story ?? '';
+  $('#mStoryBox').hidden = !song.story?.trim();
 
   $('#mArtist').textContent = t('by {artist}', { artist: song.artist });
   $('#mLyricsBox').hidden = !lyrics.show(song);

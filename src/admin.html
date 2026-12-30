@@ -103,6 +103,22 @@
       <ul id="instrumentals" class="space-y-2 mt-3"></ul>
     </section>
 
+    <section class="mt-10" aria-labelledby="h-tag">
+      <h2 id="h-tag" class="text-xl font-bold">Tag delle categorie</h2>
+      <p class="text-sm text-zinc-400 mt-1">Aggiungi, rinomina o togli i tag da scegliere in ogni categoria. Il nome inglese è facoltativo. Se cambi un nome, cambia anche nei brani e nei loro MP3. Un tag che togli resta sui brani che lo hanno, sotto “Altri tag”.</p>
+      <form id="tagLists">
+        <label class="lbl" for="tlCategory">Categoria</label>
+        <select id="tlCategory" class="fld"></select>
+        <p id="tlFixed" class="text-xs text-zinc-400 mt-2"></p>
+        <ul id="tlList" class="mt-3 space-y-2"></ul>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button type="button" id="tlAdd" class="chip">+ Aggiungi tag</button>
+          <button type="submit" id="tlSave" class="bg-white text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition disabled:opacity-50">Salva i tag</button>
+        </div>
+        <p id="tlStatus" role="status" class="text-sm text-zinc-300 mt-2"></p>
+      </form>
+    </section>
+
     <section class="mt-10" aria-labelledby="h-req">
       <h2 id="h-req" class="text-xl font-bold">Richieste <span id="reqN" class="tag"></span></h2>
       <p class="text-sm text-zinc-400 mt-1">Eventi e canzoni su misura, dalla più recente.</p>

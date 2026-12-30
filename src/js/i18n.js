@@ -3,8 +3,7 @@
 // la traduzione si scarica quando si sceglie la lingua e resta nel browser, così le pagine si aprono subito.
 import { AUTOMATIC_LANGUAGES, languageName } from './lyrics.js';
 import { SERVER } from './server-texts.js';
-import { cleanTags, NATIVE_NAMES, sortTags, tagLabel } from './tags.js';
-import { TAGS_EN } from './tags-en.js';
+import { cleanTags, englishName, NATIVE_NAMES, sortTags, tagLabel } from './tags.js';
 
 const STORE = 'azyria_lang';
 const STORE_TEXTS = 'azyria_lang_texts'; // { lang, texts }
@@ -61,7 +60,7 @@ export const t = (text, values = {}) =>
   (texts[text] ?? text).replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
 
 // I tag nel database sono in italiano: qui cambia solo il nome mostrato.
-export const tagName = (tag) => lang === 'it' ? tagLabel(tag) : t(TAGS_EN[tagLabel(tag)] ?? tagLabel(tag));
+export const tagName = (tag) => lang === 'it' ? tagLabel(tag) : t(englishName(tagLabel(tag)) ?? tagLabel(tag));
 // L'ordine alfabetico segue i nomi nella lingua scelta. ownGenres: vedi sortTags.
 export const tagNames = (tags, ownGenres = false) =>
   [...new Set(sortTags(cleanTags(tags ?? []), { ownGenres, nameOf: tagName }).map(tagName))];

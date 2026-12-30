@@ -1,15 +1,23 @@
 // api.js — tutte le chiamate a Supabase in un unico posto
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { setTagLists } from './tags.js';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+// Gli elenchi dei tag personalizzati nel backoffice.
+export async function fetchTagLists() {
+  const { data, error } = await supabase.from('tag_lists').select('category, tags');
+  if (error) throw error;
+  setTagLists(data);
+  return data;
+}
+
 export async function fetchPublishedSongs() {
-  const { data, error } = await supabase
-    .from('songs')
-    .select('*')
-    .eq('status', 'published')
-    .order('published_at', { ascending: false });
+  const [{ data, error }] = await Promise.all([
+    supabase.from('songs').select('*').eq('status', 'published').order('published_at', { ascending: false }),
+    fetchTagLists().catch((err) => console.warn('Elenchi dei tag non disponibili, valgono quelli di partenza:', err)),
+  ]);
   if (error) throw error;
   return data;
 }

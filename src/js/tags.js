@@ -3,6 +3,8 @@
 // perciò ogni tag deve comparire una volta sola. Chi sta in due categorie porta una precisazione
 // tra parentesi, che sul sito non si vede (HIDDEN).
 
+import { TAGS_EN } from './tags-en.js';
+
 const az = (text) => text.split(', ').sort((a, b) => a.localeCompare(b, 'it'));
 
 const HIDDEN = / \((?:momento d’ascolto|tipo di brano)\)$/;
@@ -96,12 +98,48 @@ export const tagKey = (tag) => tag.toLocaleLowerCase('it').normalize('NFD').repl
 // Per i tag in elenco valgono anche "PopRock", "pop-rock" e "Anni 60".
 const looseKey = (tag) => tagKey(tag).replace(/[\s'’‘-]/g, '');
 
-const LISTED = new Map(CATEGORIES.flatMap(({ name, tags }) => tags.map((tag) => [looseKey(tag), { tag, category: name }])));
-// Una lingua si riconosce anche dal solo nome originale o inglese, se non è già un altro tag ("Latin" è un genere).
-for (const [, tag, ...names] of OTHER_LANGUAGES) {
-  for (const name of names) {
-    if (!LISTED.has(looseKey(name))) LISTED.set(looseKey(name), { tag, category: 'Lingua' });
+// Elenchi di partenza: dal backoffice ogni categoria può averne uno suo (tabella tag_lists).
+const BUILT_IN = new Map(CATEGORIES.map(({ name, tags, groups }) => [name, { tags: [...tags], groups }]));
+
+// Le lingue e "Strumentale" seguono i dati del brano: non si rinominano e non si tolgono.
+const FIXED = new Set([...LANGUAGE_TAGS.values(), INSTRUMENTAL]);
+export const isFixed = (tag) => FIXED.has(tag);
+
+const LISTED = new Map();
+const customEnglish = new Map(); // nomi inglesi scritti nel backoffice
+export const englishName = (label) => customEnglish.get(label) ?? TAGS_EN[label];
+
+function indexTags() {
+  LISTED.clear();
+  for (const { name, tags } of CATEGORIES) {
+    for (const tag of tags) LISTED.set(looseKey(tag), { tag, category: name });
   }
+  // Una lingua si riconosce anche dal solo nome originale o inglese, se non è già un altro tag ("Latin" è un genere).
+  for (const [, tag, ...names] of OTHER_LANGUAGES) {
+    for (const name of names) {
+      if (!LISTED.has(looseKey(name))) LISTED.set(looseKey(name), { tag, category: 'Lingua' });
+    }
+  }
+}
+indexTags();
+
+// lists: [{ category, tags: [{ name, en }] }]. Chi non c'è torna all'elenco di partenza.
+export function setTagLists(lists) {
+  customEnglish.clear();
+  for (const category of CATEGORIES) {
+    const base = BUILT_IN.get(category.name);
+    const custom = lists.find((list) => list.category === category.name)?.tags;
+    for (const { name, en } of custom ?? []) if (en) customEnglish.set(tagLabel(name), en);
+    category.tags = custom ? [...new Set([...base.tags.filter(isFixed), ...custom.map(({ name }) => name)])] : [...base.tags];
+    // Voce, Ritmo e simili hanno un ordine loro; negli altri elenchi i tag nuovi vanno al loro posto.
+    if (custom && base.tags.every((tag, i) => !i || base.tags[i - 1].localeCompare(tag, 'it') <= 0)) category.tags.sort(byName);
+    if (!base.groups) continue;
+    const grouped = Object.entries(base.groups).map(([title, tags]) => [title, tags.filter((tag) => category.tags.includes(tag))]);
+    const known = new Set(grouped.flatMap(([, tags]) => tags));
+    grouped.push(['Aggiunti', category.tags.filter((tag) => !known.has(tag))]);
+    category.groups = Object.fromEntries(grouped.filter(([, tags]) => tags.length));
+  }
+  indexTags();
 }
 
 export const categoryOf = (tag) => LISTED.get(looseKey(tag))?.category ?? OTHER;
@@ -163,7 +201,6 @@ export function languageFromTags(tags) {
 }
 
 export const tagLabel = (tag) => tag.replace(HIDDEN, '');
-export const tagLabels = (tags) => [...new Set(cleanTags(tags ?? []).map(tagLabel))];
 
 // Le categorie usate dai brani, ognuna con i soli tag presenti, nell'ordine dell'elenco.
 export function usedCategories(songs) {
