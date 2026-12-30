@@ -100,7 +100,7 @@ export function readJson(text) {
   }
   const pick = (...keys) => keys.map((key) => data[key]).find((value) => value != null && value !== '');
 
-  const found = { title: String(pick('titolo', 'title') ?? '').trim() };
+  const found = {};
   for (const value of [pick('testosincronizzato', 'syncedlyrics', 'lrc'), pick('testi', 'testo', 'lyrics', 'lyricsit')]) {
     sortLyrics(found, Array.isArray(value) ? value.join('\n') : value && String(value));
   }

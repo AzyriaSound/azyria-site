@@ -195,6 +195,8 @@ const TYPES = { mp3: 'audio/mpeg', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: '
 
 const extension = (name) => name.split('.').pop().toLowerCase();
 const baseName = (name) => name.split('/').pop().replace(/\.[^.]+$/, '');
+// Il titolo di un brano è il nome del suo file MP3. macOS separa gli accenti dalle lettere: qui si riuniscono.
+const titleFrom = (name) => baseName(name).normalize('NFC').trim();
 
 // Gli ZIP vengono aperti: da qui in poi contano solo i file che contengono.
 async function collectFiles(list) {
@@ -226,7 +228,7 @@ function groupFiles(files) {
       if (file) used.add(file);
       return file?.blob;
     };
-    return { name: baseName(mp3.name), mp3: mp3.blob, json: find('json'), lrc: find('lrc'), image: find('jpg', 'jpeg', 'png', 'webp') };
+    return { name: baseName(mp3.name), file: mp3.name, mp3: mp3.blob, json: find('json'), lrc: find('lrc'), image: find('jpg', 'jpeg', 'png', 'webp') };
   });
   return { groups, unused: others.filter((f) => !used.has(f)).map((f) => f.name) };
 }
@@ -255,10 +257,10 @@ async function importSong(group, status) {
   const lrc = group.lrc && await group.lrc.text();
   if (lrc && !hasTimes(lrc)) throw new Error('il file .lrc non contiene tempi');
   const details = mergeDetails(
+    { title: titleFrom(group.file) },
     readMp3(await mp3.arrayBuffer()),
     lrc && { synced: lrc.trim() },
     group.json && readJson(await group.json.text()),
-    { title: group.name },
   );
 
   const slug = await freeSlug(details.title);
@@ -636,8 +638,8 @@ function filePicker(text, description, { accept, extensions, needs }, onFile) {
   return label;
 }
 
-// Cambia l'MP3 di un brano e la sua versione per l'ascolto. I dati del sito valgono più di quelli
-// del file nuovo, che riempie solo quelli mancanti.
+// Cambia l'MP3 di un brano e la sua versione per l'ascolto. Il titolo segue il nome del file.
+// Gli altri dati del sito valgono più di quelli del file nuovo, che riempie solo quelli mancanti.
 async function replaceMaster(song, file, status) {
   const mp3 = new Blob([file], { type: TYPES.mp3 });
   const buffer = await mp3.arrayBuffer();
@@ -645,6 +647,9 @@ async function replaceMaster(song, file, status) {
   const stream = await encodeStream(mp3, (n) => status(`Preparazione versione streaming... ${n}%`));
 
   const values = { duration_s: stream.duration };
+  // Un file scaricato da qui ha "_" al posto dei caratteri vietati nei nomi: il titolo vero resta quello di prima.
+  const title = titleFrom(file.name);
+  if (title && title !== fileName(song.title)) values.title = title;
   if (!song.story && found.story) values.story = found.story;
   if (!song.is_instrumental) {
     if (!song.language && found.language) values.language = found.language;
