@@ -3,6 +3,7 @@ import { fetchEventTypes, fetchTagLists, publicUrl, supabase } from './api.js';
 import { hasTimes, languageOptions, parseLrc } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
 import { allTags, categoryOf, CATEGORIES, cleanTags, englishName, isFixed, mainTag, needsVoice, OTHER, songTags, setTagLists, sortTags, tagKey, tagLabel } from './tags.js';
+import { ORDERS } from './song-order.js';
 import { escapeHtml as esc } from './text.js';
 import { el, ICON, toast } from './ui.js';
 import { translate } from './i18n.js';
@@ -24,6 +25,7 @@ const menuPanel = $('#menu-panel');
 
 // --- Stato ---
 let songs = []; // tutti i brani in limbo e pubblicati, senza quelli eliminati
+let order = 'newest'; // ordine degli elenchi dei brani
 let drafts = new Map(); // bozze dei brani pubblicati, per id del brano
 let wizItem = null; // brano aperto nella scheda di modifica
 let wizOpened = ''; // contenuto della scheda appena aperta, per sapere se è cambiata
@@ -364,8 +366,7 @@ driveBtn.addEventListener('click', async () => {
 // --- Elenchi dei brani ---
 async function loadSongs() {
   const [{ data, error }, saved] = await Promise.all([
-    supabase.from('songs').select('*').neq('status', 'removed')
-      .order('published_at', { ascending: false }).order('created_at', { ascending: false }),
+    supabase.from('songs').select('*').neq('status', 'removed'),
     supabase.from('song_drafts').select('*'),
   ]);
   if (saved.error) toast('Bozze non disponibili: ' + saved.error.message);
@@ -375,6 +376,13 @@ async function loadSongs() {
     return;
   }
   songs = data;
+  paintSongs();
+  return true;
+}
+
+// Tutti gli elenchi, e la musica, seguono l'ordine scelto.
+function paintSongs() {
+  songs.sort(ORDERS[order]);
   const limbo = songs.filter((s) => s.status === 'limbo');
   const published = songs.filter((s) => s.status === 'published');
   $('#limboN').textContent = limbo.length;
@@ -385,7 +393,16 @@ async function loadSongs() {
   loadInstrumentals();
   refreshPlayer();
   paintPreview();
-  return true;
+}
+
+const sortMenus = [...document.querySelectorAll('.song-sort')];
+for (const menu of sortMenus) {
+  menu.value = order; // Firefox, ricaricando, ricorda la scelta di prima
+  menu.addEventListener('change', () => {
+    order = menu.value;
+    for (const other of sortMenus) other.value = order;
+    paintSongs();
+  });
 }
 
 // Il tag della lingua si aggiunge da solo: non basta a descrivere il brano.

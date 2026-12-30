@@ -79,7 +79,11 @@
 
       <p id="upload-status" role="status" class="text-sm text-zinc-400 mt-3"></p>
 
-      <ul id="limbo" class="space-y-2 mt-4"></ul>
+      <label class="flex items-center justify-end gap-2 mt-3 text-sm text-zinc-400">Ordina <select class="song-sort fld" style="width:auto;margin-top:0">
+        <option value="newest" selected>Dal più recente</option><option value="oldest">Dal meno recente</option>
+        <option value="az">Dalla A alla Z</option><option value="za">Dalla Z alla A</option>
+      </select></label>
+      <ul id="limbo" class="space-y-2 mt-3"></ul>
       <p id="limboEmpty" class="hidden text-zinc-500 text-center py-6">Il Limbo è vuoto.</p>
 
       <details class="mt-3 text-xs text-zinc-400">
@@ -94,6 +98,10 @@
     <section class="mt-10" aria-labelledby="h-pub">
       <h2 id="h-pub" class="text-xl font-bold">Brani pubblicati <span id="publishedN" class="tag"></span></h2>
       <p class="text-sm text-zinc-400 mt-1">Le modifiche si vedono subito sul sito e aggiornano anche l’MP3 in vendita.</p>
+      <label class="flex items-center justify-end gap-2 mt-3 text-sm text-zinc-400">Ordina <select class="song-sort fld" style="width:auto;margin-top:0">
+        <option value="newest" selected>Dal più recente</option><option value="oldest">Dal meno recente</option>
+        <option value="az">Dalla A alla Z</option><option value="za">Dalla Z alla A</option>
+      </select></label>
       <ul id="published" class="space-y-2 mt-3"></ul>
     </section>
 

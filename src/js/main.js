@@ -1,12 +1,13 @@
 // main.js — catalogo, scheda del brano e avvio della pagina
 import { fetchPublishedSongs, fetchPublicStats } from './api.js';
 import { addToCart, cartButton, openCart, paintCartButtons, setupCart } from './cart.js';
-import { lang, t, tagName, tagNames } from './i18n.js';
+import { t, tagName, tagNames } from './i18n.js';
 import { setupFilm } from './film.js';
 import { markPlaying, playList, setupPlayer, toggleSong } from './player.js';
 import { paintLikes, setupLibrary } from './library.js';
 import { openSongCard, setupSongCard } from './song-card.js';
 import { allTags, byName, categoryOf, songTags, usedCategories } from './tags.js';
+import { ORDERS } from './song-order.js';
 import { escapeHtml as esc } from './text.js';
 import { $, coverUrl, el, ICON } from './ui.js';
 
@@ -44,15 +45,6 @@ async function loadCatalog() {
 const visibleIds = () => visibleSongs.map((s) => s.id);
 
 // Anche la musica segue l'ordine scelto: il brano dopo è quello che si vede dopo.
-const byTitle = (a, b) => a.title.localeCompare(b.title, lang, { sensitivity: 'base', numeric: true });
-const byDate = (a, b) => new Date(a.published_at) - new Date(b.published_at);
-const ORDERS = {
-  newest: (a, b) => byDate(b, a),
-  oldest: byDate,
-  az: byTitle,
-  za: (a, b) => byTitle(b, a),
-};
-
 function setupSort() {
   $('#sort').value = order; // Firefox, ricaricando, ricorda la scelta di prima
   $('#sort').addEventListener('change', (e) => { order = e.target.value; applyFilter(); });
