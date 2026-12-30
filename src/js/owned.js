@@ -68,5 +68,6 @@ export function setupOwned(onChange) {
   }));
   const refresh = () => { local = readLocal(); onChange(); };
   window.addEventListener('storage', (e) => { if (e.key === KEY) refresh(); });
+  window.addEventListener('azyria:purchase', refresh);
   window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
 }

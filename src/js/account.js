@@ -148,3 +148,6 @@ if (new URLSearchParams(location.hash.slice(1)).has('error')) {
 
 // Le chiamate a Supabase dentro questo evento lo bloccherebbero: si rimandano.
 supabase.auth.onAuthStateChange((_event, session) => setTimeout(() => render(session)));
+
+// Tornando su questa pagina senza ricaricarla, l'elenco si aggiorna.
+window.addEventListener('azyria:page', (e) => { if (e.detail === 'account' && currentUserId) loadPurchases(); });

@@ -32,6 +32,7 @@ async function init() {
   setupFilterArrows();
   loadStats();
   openSharedSong();
+  window.addEventListener('azyria:page', () => closeModal());
 }
 
 async function loadCatalog() {

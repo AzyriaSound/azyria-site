@@ -22,7 +22,7 @@
 <body>
 
 <header class="topbar">
-  <a href="#" class="logo"><img src="/img/kiki-logo.svg" alt="KIKI – Slopify the Air" width="1482" height="588"></a>
+  <a href="/" class="logo"><img src="/img/kiki-logo.svg" alt="KIKI – Slopify the Air" width="1482" height="588"></a>
   <nav class="site-nav" aria-label="Site">
     <a href="/#music" aria-current="page">Music</a>
     <a href="/bio.html">Bio</a>
@@ -31,6 +31,8 @@
   </nav>
 </header>
 
+<!-- Router.js mostra una pagina alla volta qui dentro: player e finestre, più sotto, restano sempre. -->
+<div data-view="home">
 <section class="hero">
   <video id="film" class="film" poster="/img/kiki-film.jpg" muted playsinline preload="auto" src="/img/kiki-film.mp4" width="1280" height="720" aria-hidden="true"></video>
   <div class="hero-text">
@@ -169,6 +171,7 @@
   <p class="text-xs text-zinc-500 mt-2">Music and lyrics by Azyria · made with the help of AI</p>
   <p class="text-xs mt-2"><a href="/privacy.html" class="link">Privacy policy</a></p>
 </footer>
+</div>
 
 <!-- Player fisso -->
 <div class="player" style="padding-bottom:env(safe-area-inset-bottom)">
@@ -313,5 +316,6 @@
 
 <script type="module" src="/js/main.js"></script>
 <script type="module" src="/js/forms.js"></script>
+<script type="module" src="/js/router.js"></script>
 </body>
 </html>

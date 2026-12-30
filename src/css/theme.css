@@ -1,5 +1,5 @@
-/* theme.css — colori e caratteri del sito pubblico, presi dal logo e dal filmato di KIKI.
-   Cambiando questi valori cambia tutto il sito. Il backoffice non li usa: ha admin.css. */
+/* theme.css — colori e caratteri del sito e del backoffice, presi dal logo e dal filmato di KIKI.
+   Cambiando questi valori cambia tutto il sito. Li usa anche il backoffice, che per il resto ha admin.css. */
 :root {
   --bg: #0e0b14;        /* nero del gatto: sfondo */
   --card: #1b162a;      /* schede e finestre */

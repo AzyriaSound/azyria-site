@@ -5,6 +5,7 @@ import { t, tagNames } from './i18n.js';
 import { $, coverUrl, el, fmt, ICON, iconButton, readStore, setupDialog, show, songRow, toast, writeStore } from './ui.js';
 
 const STORE = 'azyria_player';
+const PLAYING = 'azyria_playing'; // la musica suonava quando la pagina è stata ricaricata o lasciata
 const MIN_LISTEN_SECONDS = 30;
 
 let songs = [];
@@ -439,6 +440,19 @@ export function setupPlayer(published, visibleIds) {
     else return;
     e.preventDefault();
   });
+
+  // Cambio lingua, ricarica o ritorno dal pagamento: la musica riprende da dov'era, se il browser lo permette.
+  const resume = () => {
+    if (sessionStorage.getItem(PLAYING) && currentSong()) start();
+    sessionStorage.removeItem(PLAYING);
+  };
+  window.addEventListener('pagehide', () => {
+    if (audio.paused) return;
+    remember();
+    sessionStorage.setItem(PLAYING, '1');
+  });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) resume(); });
+  resume();
 
   paintPlaying();
   paintSong();

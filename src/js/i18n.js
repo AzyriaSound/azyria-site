@@ -67,21 +67,26 @@ export const tagNames = (tags) => [...new Set(tagLabels(tags).map(tagName))];
 export const serverText = (message, fallback) =>
   lang === 'it' ? message || fallback : SERVER[message] ? t(SERVER[message]) : fallback;
 
-// Traduce testi e attributi già presenti nella pagina.
-function translatePage() {
-  document.documentElement.lang = lang;
-  if (RIGHT_TO_LEFT.includes(lang)) document.documentElement.dir = 'rtl';
+// Traduce testi e attributi già presenti in un pezzo di pagina.
+export function translate(root) {
   if (lang === 'en') return;
-  document.title = t(document.title);
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode;
     const text = node.data.trim().replace(/\s+/g, ' ');
     if (text && Object.hasOwn(texts, text)) node.data = node.data.replace(/\S[\s\S]*\S|\S/, () => texts[text]);
   }
   for (const name of ['aria-label', 'placeholder', 'alt', 'data-ok']) {
-    document.querySelectorAll(`[${name}]`).forEach((node) => node.setAttribute(name, t(node.getAttribute(name))));
+    [root, ...root.querySelectorAll(`[${name}]`)].filter((node) => node.hasAttribute(name))
+      .forEach((node) => node.setAttribute(name, t(node.getAttribute(name))));
   }
+}
+
+function translatePage() {
+  document.documentElement.lang = lang;
+  if (RIGHT_TO_LEFT.includes(lang)) document.documentElement.dir = 'rtl';
+  document.title = t(document.title);
+  translate(document.body);
 }
 
 // Ogni lingua con il suo nome: Deutsch, Español... Le due scritte a mano stanno in cima.

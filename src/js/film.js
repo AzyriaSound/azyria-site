@@ -26,6 +26,14 @@ export function setupFilm() {
   for (const event of ['play', 'pause', 'ended', 'volumechange']) film.addEventListener(event, paint);
   // Quando parte un brano il filmato torna muto.
   window.addEventListener('azyria:play', () => { film.muted = true; });
-  if (!still) film.play().catch(() => {}); // se il browser non lo permette resta l'immagine
+  // Il filmato suona e si muove solo quando si guarda la home.
+  const watch = () => {
+    if (film.closest('[hidden]')) {
+      film.pause();
+      film.muted = true;
+    } else if (!still && !film.ended) film.play().catch(() => {}); // se il browser non lo permette resta l'immagine
+  };
+  window.addEventListener('azyria:page', watch);
+  watch();
   paint();
 }

@@ -189,6 +189,8 @@ export function setupCart(published) {
     return !!song && (i.kind !== 'strumentale' || !!song.instrumental_path);
   }));
 
+  // Pagamento confermato nella pagina "grazie": il carrello salvato è già vuoto. Va riletto prima che lo aggiorni owned.js.
+  window.addEventListener('azyria:purchase', () => { items = read(); render(); });
   // Ciò che risulta già acquistato non si paga due volte.
   const dropOwned = () => save(items.filter((i) => !isOwned(i.kind, i.songId)));
   dropOwned();
