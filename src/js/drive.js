@@ -75,20 +75,19 @@ function choose(accessToken) {
   });
 }
 
-// I file scelti, come se arrivassero dal computer. Vuoto se si annulla.
-export async function pickFromDrive(status) {
+// I file scelti: si scaricano uno alla volta, quando tocca al loro brano. Vuoto se si annulla.
+export async function pickFromDrive() {
   await loadDrive();
   const accessToken = await getToken();
   if (!accessToken) return [];
-  const docs = await choose(accessToken);
-  const files = [];
-  for (const [i, doc] of docs.entries()) {
-    status(`Download da Google Drive ${i + 1} di ${docs.length}: ${doc.name}`);
-    const answer = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(doc.id)}?alt=media&supportsAllDrives=true`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!answer.ok) throw new Error(`Google Drive non ha dato il file "${doc.name}" (errore ${answer.status})`);
-    files.push(new File([await answer.blob()], doc.name));
-  }
-  return files;
+  return (await choose(accessToken)).map(({ id, name }) => ({ name, driveId: id }));
+}
+
+export function driveRequest({ driveId }) {
+  if (!token || token.expires <= Date.now()) throw new Error('accesso a Google Drive scaduto: scegli di nuovo il file');
+  return {
+    url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?alt=media&supportsAllDrives=true`,
+    headers: { Authorization: `Bearer ${token.value}` },
+    responseType: 'blob',
+  };
 }

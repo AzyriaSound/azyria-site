@@ -268,6 +268,27 @@
   <p id="fStatus" role="status" class="text-sm text-zinc-300 mt-2"></p>
 </dialog>
 
+<!-- Caricamenti: si riduce alla sola testata e non copre le finestre di modifica. -->
+<section id="uploads" hidden aria-label="Caricamento dei brani" class="uploads">
+  <div id="uHead" class="flex items-center gap-2 p-3 cursor-pointer">
+    <div class="flex-1 min-w-0" role="status">
+      <p id="uTitle" class="font-bold truncate"></p>
+      <p id="uCount" class="text-xs text-zinc-400"></p>
+    </div>
+    <button type="button" id="uMin" class="chip shrink-0" aria-controls="uBody"></button>
+    <button type="button" id="uClose" class="chip shrink-0" aria-label="Chiudi la finestra dei caricamenti">×</button>
+  </div>
+  <progress id="uTotal" class="upload-bar !mt-0" max="1" aria-label="Avanzamento totale"></progress>
+  <div id="uBody" class="px-3 pb-3">
+    <p id="uNote" class="text-xs text-amber-200 mt-2"></p>
+    <ul id="uList" class="overflow-y-auto max-h-[40vh]"></ul>
+    <div id="uActions" class="flex flex-wrap gap-2 mt-3">
+      <button type="button" id="uPause" class="bg-white text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition"></button>
+      <button type="button" id="uCancel" class="chip">Annulla il caricamento</button>
+    </div>
+  </div>
+</section>
+
 <!-- Lo stesso player del catalogo: scripts/copy.js lo copia qui da index.html. -->
 <div id="site-player" hidden>
 <!-- PLAYER -->

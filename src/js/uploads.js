@@ -1,0 +1,232 @@
+// uploads.js — la coda dei caricamenti e la sua finestra: avanzamento, pausa, ripresa e annullamento.
+// Ridurre la finestra cambia solo ciò che si vede: la coda va avanti comunque.
+import { $, el } from './ui.js';
+
+const box = $('#uploads');
+const list = $('#uList');
+const jobs = []; // { name, run, state, text, progress, control, row }
+let running = false;
+let paused = false;
+let pause = new AbortController(); // interrompe il trasferimento in corso quando si mette in pausa
+let wake = null; // fa ripartire chi aspetta la fine della pausa
+
+const OPEN = ['waiting', 'running'];
+const open = () => jobs.filter((job) => OPEN.includes(job.state));
+export const uploading = () => open().length > 0;
+
+export class Cancelled extends Error {}
+
+// --- Trasferimenti ---
+// XMLHttpRequest, perché fetch non dice quanti byte sono già partiti.
+function transfer({ method = 'GET', url, headers = {}, body, responseType = '' }, signals, onProgress) {
+  return new Promise((done, fail) => {
+    const request = new XMLHttpRequest();
+    request.open(method, url);
+    request.responseType = responseType;
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+    const stop = () => request.abort();
+    for (const signal of signals) signal.addEventListener('abort', stop);
+    (body ? request.upload : request).onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    request.onload = () => done(request);
+    request.onerror = () => fail(new Error('connessione interrotta'));
+    request.onabort = () => fail(new Error('interrotto'));
+    request.onloadend = () => { for (const signal of signals) signal.removeEventListener('abort', stop); };
+    if (signals.some((signal) => signal.aborted)) stop(), fail(new Error('interrotto'));
+    else request.send(body);
+  });
+}
+
+// Ciò che un brano può fare mentre è in coda.
+function tools(job) {
+  const check = async () => {
+    while (paused && !job.control.signal.aborted) {
+      await new Promise((done) => { wake = done; });
+    }
+    if (job.control.signal.aborted) throw new Cancelled('Annullato');
+  };
+  const show = (text, progress) => {
+    job.text = text;
+    if (progress !== undefined) job.progress = progress;
+    paint(job);
+  };
+  return {
+    // Da chiamare tra un passaggio e l'altro: aspetta se c'è la pausa, esce se è stato annullato.
+    async step(text, progress) {
+      await check();
+      show(text, progress);
+    },
+    // options è una funzione, così dopo una pausa lunga l'accesso si rinnova. Un trasferimento in pausa riparte da capo.
+    async send(options, text, from, to) {
+      for (;;) {
+        await check();
+        show(text, from);
+        const { signal } = pause;
+        try {
+          return await transfer(await options(), [job.control.signal, signal], (part) => show(text, from + part * (to - from)));
+        } catch (err) {
+          if (job.control.signal.aborted) throw new Cancelled('Annullato');
+          if (!signal.aborted) throw err;
+        }
+      }
+    },
+  };
+}
+
+// --- Coda: un brano alla volta ---
+export function addUpload(name, run, { onEnd } = {}) {
+  const job = { name, run, onEnd, state: 'waiting', text: 'In attesa', progress: 0, control: new AbortController() };
+  if (!uploading()) clearEnded();
+  job.row = jobRow(job);
+  jobs.push(job);
+  list.append(job.row);
+  box.hidden = false;
+  paint(job);
+  work();
+}
+
+function clearEnded() {
+  for (const job of jobs.splice(0)) job.row.remove();
+  $('#uNote').textContent = '';
+}
+
+export function noteUpload(text) {
+  $('#uNote').textContent = [$('#uNote').textContent, text].filter(Boolean).join(' ');
+}
+
+async function work() {
+  if (running) return;
+  running = true;
+  window.addEventListener('beforeunload', keepPage);
+  // Chi tiene un "lock" non viene sospeso da Chrome quando risparmia energia.
+  let release;
+  navigator.locks?.request('caricamento-brani', { mode: 'shared' }, () => new Promise((done) => { release = done; }))
+    .catch((err) => console.warn('Lock non disponibile:', err));
+
+  for (let job; (job = jobs.find(({ state }) => state === 'waiting'));) {
+    job.state = 'running';
+    paint(job);
+    try {
+      job.text = await job.run(tools(job)) || 'Caricato in Limbo';
+      job.state = 'done';
+      job.progress = 1;
+    } catch (err) {
+      job.state = err instanceof Cancelled ? 'cancelled' : 'failed';
+      job.text = err instanceof Cancelled ? 'Annullato' : `Non riuscito: ${err.message}`;
+      if (job.state === 'failed') console.error(err);
+    }
+    paint(job);
+    await job.onEnd?.(job.state);
+  }
+
+  release?.();
+  window.removeEventListener('beforeunload', keepPage);
+  running = false;
+  setPaused(false);
+}
+
+// Il browser mostra la sua finestra di conferma: il testo non si può scegliere.
+function keepPage(e) {
+  e.preventDefault();
+  e.returnValue = true;
+}
+
+function setPaused(value) {
+  if (paused === value) return;
+  paused = value;
+  if (paused) {
+    pause.abort();
+  } else {
+    pause = new AbortController();
+    wake?.();
+    wake = null;
+  }
+  for (const job of jobs) paint(job);
+}
+
+function cancelJob(job) {
+  if (!OPEN.includes(job.state)) return;
+  job.control.abort();
+  if (job.state === 'waiting') {
+    job.state = 'cancelled';
+    job.text = 'Annullato';
+    job.onEnd?.('cancelled');
+  }
+  paint(job);
+  wake?.(); // anche in pausa si può annullare
+  wake = null;
+}
+
+export function cancelUploads() {
+  for (const job of open()) cancelJob(job);
+}
+
+function retry(job) {
+  Object.assign(job, { state: 'waiting', text: 'In attesa', progress: 0, control: new AbortController() });
+  paint(job);
+  work();
+}
+
+// --- Finestra ---
+function jobRow(job) {
+  const row = el('li', 'py-3 border-b border-zinc-800');
+  const line = el('div', 'flex items-center gap-2');
+  const action = el('button', 'chip shrink-0');
+  action.type = 'button';
+  action.addEventListener('click', () => (job.state === 'failed' ? retry(job) : cancelJob(job)));
+  line.append(el('p', 'font-bold truncate flex-1 min-w-0', job.name), action);
+  const bar = el('progress', 'upload-bar');
+  bar.max = 1;
+  bar.setAttribute('aria-label', `Avanzamento di ${job.name}`);
+  row.append(line, el('p', 'text-xs text-zinc-400 mt-1 break-words'), bar);
+  return row;
+}
+
+function paint(job) {
+  const [line, text, bar] = job.row.children;
+  const action = line.lastElementChild;
+  const failed = job.state === 'failed';
+  action.hidden = !failed && !OPEN.includes(job.state);
+  action.textContent = failed ? 'Riprova' : '×';
+  action.setAttribute('aria-label', `${failed ? 'Riprova' : 'Annulla'}: ${job.name}`);
+  text.textContent = paused && job.state === 'running' ? `In pausa · ${job.text}` : job.text;
+  text.classList.toggle('text-red-300', failed);
+  bar.value = job.progress;
+  bar.hidden = !OPEN.includes(job.state);
+  paintTotal();
+}
+
+function paintTotal() {
+  const counted = jobs.filter(({ state }) => state !== 'cancelled');
+  const done = counted.filter(({ state }) => state === 'done').length;
+  const failed = counted.filter(({ state }) => state === 'failed').length;
+  const active = uploading();
+  const total = counted.reduce((sum, { state, progress }) => sum + (state === 'failed' ? 1 : progress), 0) / (counted.length || 1);
+  $('#uTitle').textContent = active ? (paused ? 'Caricamento in pausa' : 'Caricamento in corso') : 'Caricamento terminato';
+  $('#uCount').textContent = [`${done} di ${counted.length} completati`, active && `${Math.round(total * 100)}%`,
+    failed && `${failed} non riusciti`].filter(Boolean).join(' · ');
+  $('#uTotal').value = total;
+  $('#uTotal').hidden = $('#uActions').hidden = !active;
+  $('#uPause').textContent = paused ? 'Riprendi' : 'Metti in pausa';
+  $('#uClose').hidden = active;
+}
+
+function setMinimized(value) {
+  $('#uBody').hidden = value;
+  $('#uMin').textContent = value ? '▴' : '▾';
+  $('#uMin').setAttribute('aria-expanded', !value);
+  $('#uMin').setAttribute('aria-label', value ? 'Riapri la finestra dei caricamenti' : 'Riduci la finestra dei caricamenti');
+}
+
+$('#uHead').addEventListener('click', (e) => {
+  if (!e.target.closest('#uClose')) setMinimized(!$('#uBody').hidden);
+});
+$('#uClose').addEventListener('click', () => { box.hidden = true; clearEnded(); });
+$('#uPause').addEventListener('click', () => setPaused(!paused));
+$('#uCancel').addEventListener('click', () => {
+  if (confirm('Annullare i caricamenti non finiti? I brani già caricati restano nel Limbo.')) cancelUploads();
+});
+setMinimized(false);
+
+// La finestra sta sempre sopra la barra del player, che cambia altezza.
+const player = document.querySelector('.player');
+if (player) new ResizeObserver(() => { box.style.bottom = `${player.offsetHeight + 8}px`; }).observe(player);

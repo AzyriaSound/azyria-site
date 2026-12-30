@@ -10,7 +10,10 @@ import { translate } from './i18n.js';
 import { currentSong, playingSong, playList, setupPlayer, stopSong, toggleSong, updateSongs } from './player.js';
 import { setupLibrary, updateLibrary } from './library.js';
 import { closeSongCard, openSongCard, setupSongCard } from './song-card.js';
-import { driveReady, loadDrive, pickFromDrive } from './drive.js';
+import { driveReady, driveRequest, loadDrive, pickFromDrive } from './drive.js';
+import { encodeMp3 } from './encoder.js';
+import { addUpload, cancelUploads, noteUpload, uploading } from './uploads.js';
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config.js';
 import JSZip from './vendor/jszip.js';
 
 // --- Riferimenti DOM ---
@@ -102,6 +105,8 @@ loginForm.addEventListener('submit', async (e) => {
 
 // --- Logout ---
 logoutBtn.addEventListener('click', async () => {
+  if (uploading() && !confirm('Ci sono brani ancora in caricamento: uscendo si annullano. Uscire?')) return;
+  cancelUploads();
   await supabase.auth.signOut();
   loginSection.hidden = false;
   adminSection.hidden = true;
@@ -113,43 +118,20 @@ logoutBtn.addEventListener('click', async () => {
 
 // --- Versione leggera per lo streaming ---
 // Il bucket stream è pubblico: ci va solo questa copia, mai il master in vendita.
-async function encodeStream(masterBlob, onProgress) {
-  const { Mp3Encoder } = await import('./vendor/lamejs.js');
+async function encodeStream(masterBlob, step) {
   const ctx = new OfflineAudioContext(2, 1, 44100);
   const pcm = await ctx.decodeAudioData(await masterBlob.arrayBuffer())
     .catch(() => { throw new Error('Il file non contiene un audio leggibile'); });
   const masterKbps = (masterBlob.size * 8) / pcm.duration / 1000;
-  const encoder = new Mp3Encoder(2, 44100, masterKbps > 160 ? 128 : 96);
-
-  const toInt16 = (channel) => {
-    const out = new Int16Array(channel.length);
-    for (let i = 0; i < channel.length; i++) {
-      const v = Math.max(-1, Math.min(1, channel[i]));
-      out[i] = v < 0 ? v * 32768 : v * 32767;
-    }
-    return out;
-  };
-  const left = toInt16(pcm.getChannelData(0));
-  const right = pcm.numberOfChannels > 1 ? toInt16(pcm.getChannelData(1)) : left;
-
-  const BLOCK = 1152 * 200;
-  const parts = [];
-  for (let i = 0; i < left.length; i += BLOCK) {
-    parts.push(encoder.encodeBuffer(left.subarray(i, i + BLOCK), right.subarray(i, i + BLOCK)));
-    onProgress?.(Math.round((i / left.length) * 100));
-    await new Promise((done) => setTimeout(done)); // lascia aggiornare la pagina
-  }
-  parts.push(encoder.flush());
-
-  const blob = new Blob(parts, { type: 'audio/mpeg' });
+  const blob = await encodeMp3(pcm, masterKbps > 160 ? 128 : 96, step);
   if (blob.size >= masterBlob.size) {
     throw new Error('Il master è già troppo compresso: caricane uno di qualità più alta');
   }
   return { blob, duration: Math.round(pcm.duration) };
 }
 
-async function uploadStream(slug, masterBlob, onProgress) {
-  const { blob, duration } = await encodeStream(masterBlob, onProgress);
+async function uploadStream(slug, masterBlob) {
+  const { blob, duration } = await encodeStream(masterBlob);
   const path = `${slug}-stream.mp3`;
   const { error } = await supabase.storage
     .from('limbo')
@@ -198,22 +180,11 @@ const baseName = (name) => name.split('/').pop().replace(/\.[^.]+$/, '');
 // Il titolo di un brano è il nome del suo file MP3. macOS separa gli accenti dalle lettere: qui si riuniscono.
 const titleFrom = (name) => baseName(name).normalize('NFC').trim();
 
-// Gli ZIP vengono aperti: da qui in poi contano solo i file che contengono.
-async function collectFiles(list) {
-  const files = [];
-  for (const file of list) {
-    if (extension(file.name) !== 'zip') {
-      files.push({ name: file.name, blob: file });
-      continue;
-    }
-    const zip = await JSZip.loadAsync(file);
-    for (const entry of Object.values(zip.files)) {
-      // macOS aggiunge agli ZIP copie di servizio che non sono brani
-      if (entry.dir || /(^|\/)(__MACOSX\/|\.)/.test(entry.name)) continue;
-      files.push({ name: entry.name, blob: await entry.async('blob') });
-    }
-  }
-  return files;
+// macOS aggiunge agli ZIP copie di servizio che non sono brani.
+async function openZip(blob) {
+  const zip = await JSZip.loadAsync(blob);
+  const entries = Object.values(zip.files).filter((entry) => !entry.dir && !/(^|\/)(__MACOSX\/|\.)/.test(entry.name));
+  return Promise.all(entries.map(async (entry) => ({ name: entry.name, blob: await entry.async('blob') })));
 }
 
 // Un gruppo per ogni MP3: gli altri file si abbinano per nome. Con un solo MP3 sono tutti suoi.
@@ -226,9 +197,9 @@ function groupFiles(files) {
       const file = others.find((f) => types.includes(extension(f.name))
         && (mp3s.length === 1 || tagKey(baseName(f.name)) === tagKey(baseName(mp3.name))));
       if (file) used.add(file);
-      return file?.blob;
+      return file;
     };
-    return { name: baseName(mp3.name), file: mp3.name, mp3: mp3.blob, json: find('json'), lrc: find('lrc'), image: find('jpg', 'jpeg', 'png', 'webp') };
+    return { name: baseName(mp3.name), mp3, json: find('json'), lrc: find('lrc'), image: find('jpg', 'jpeg', 'png', 'webp') };
   });
   return { groups, unused: others.filter((f) => !used.has(f)).map((f) => f.name) };
 }
@@ -252,28 +223,56 @@ async function uploadTo(bucket, path, blob) {
   if (error) throw error;
 }
 
-async function importSong(group, status) {
-  const mp3 = new Blob([group.mp3], { type: TYPES.mp3 });
-  const lrc = group.lrc && await group.lrc.text();
+// Un file di Google Drive si scarica solo quando tocca al suo brano; quelli del computer sono già qui.
+async function fileOf(file, job, from, to) {
+  if (!file) return null;
+  if (!file.blob) {
+    const answer = await job.send(() => driveRequest(file), `Download da Google Drive: ${file.name}`, from, to);
+    if (answer.status !== 200) throw new Error(`Google Drive non ha dato il file "${file.name}" (errore ${answer.status})`);
+    file.blob = answer.response;
+  }
+  return file.blob;
+}
+
+async function sendTo(job, bucket, path, blob, text, from, to) {
+  const answer = await job.send(async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new Error('accesso scaduto: entra di nuovo nel backoffice');
+    return {
+      method: 'POST',
+      url: `${SUPABASE_URL}/storage/v1/object/${bucket}/${encodeURIComponent(path)}`,
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}`, 'Content-Type': blob.type, 'x-upsert': 'true' },
+      body: blob,
+      responseType: 'json',
+    };
+  }, text, from, to);
+  if (answer.status >= 400) throw new Error(answer.response?.message ?? `il server ha risposto ${answer.status}`);
+}
+
+// job: i passaggi in cui il brano può fermarsi, vedi uploads.js. I numeri sono la parte di lavoro già fatta.
+async function importSong(group, job) {
+  await job.step('Lettura del file', 0);
+  const start = group.mp3.blob ? 0 : 0.25;
+  const mp3 = new Blob([await fileOf(group.mp3, job, 0, 0.22)], { type: TYPES.mp3 });
+  const lrc = await (await fileOf(group.lrc, job, 0.22, 0.23))?.text();
   if (lrc && !hasTimes(lrc)) throw new Error('il file .lrc non contiene tempi');
+  const json = await (await fileOf(group.json, job, 0.23, 0.24))?.text();
+  const picture = await fileOf(group.image, job, 0.24, start);
   const details = mergeDetails(
-    { title: titleFrom(group.file) },
+    { title: titleFrom(group.mp3.name) },
     readMp3(await mp3.arrayBuffer()),
     lrc && { synced: lrc.trim() },
-    group.json && readJson(await group.json.text()),
+    json && readJson(json),
   );
 
+  await job.step('Preparazione della versione per l’ascolto', start);
   const slug = await freeSlug(details.title);
-  const stream = await uploadStream(slug, mp3, (n) => status(`preparazione versione streaming... ${n}%`));
+  const encodingEnd = start + (1 - start) * 0.45;
+  const stream = await encodeStream(mp3, (n) =>
+    job.step(`Preparazione della versione per l’ascolto: ${n}%`, start + (encodingEnd - start) * (n / 100)));
 
-  let coverPath = null;
-  let cover = null;
-  const image = group.image ? new Blob([group.image], { type: TYPES.jpg }) : details.cover;
-  if (image) {
-    coverPath = `${slug}.jpg`;
-    cover = await lightCover(image);
-    await uploadTo('limbo', coverPath, cover);
-  }
+  const image = picture ? new Blob([picture], { type: TYPES.jpg }) : details.cover;
+  const cover = image ? await lightCover(image) : null;
 
   // Senza testo e con il tag Strumentale, il brano nasce già come strumentale.
   const kind = {
@@ -290,59 +289,102 @@ async function importSong(group, status) {
     synced_lyrics: details.synced ?? null,
     story: details.story ?? null,
   };
-  status('caricamento in Limbo...');
-  await uploadTo('limbo', `${slug}.mp3`, writeMp3(await mp3.arrayBuffer(), song, cover && await coverBytes(cover)));
+  const files = [
+    [`${slug}-stream.mp3`, stream.blob],
+    cover && [`${slug}.jpg`, cover],
+    [`${slug}.mp3`, writeMp3(await mp3.arrayBuffer(), song, cover && await coverBytes(cover))],
+  ].filter(Boolean);
+
+  // Se ci si ferma prima di salvare il brano, nel Limbo non deve restare nessun suo file.
+  try {
+    const size = files.reduce((sum, [, blob]) => sum + blob.size, 0);
+    let from = encodingEnd;
+    for (const [path, blob] of files) {
+      const to = from + (0.98 - encodingEnd) * (blob.size / size);
+      await sendTo(job, 'limbo', path, blob, 'Caricamento in Limbo', from, to);
+      from = to;
+    }
+    await job.step('Salvataggio del brano', 0.98);
+  } catch (err) {
+    const { error } = await supabase.storage.from('limbo').remove(files.map(([path]) => path));
+    if (error) console.warn('File rimasti nel Limbo:', error);
+    throw err;
+  }
   const { data, error } = await supabase.from('songs').insert({
     slug,
     ...song,
     status: 'limbo',
-    stream_path: stream.path,
+    stream_path: `${slug}-stream.mp3`,
     duration_s: stream.duration,
     master_path: `${slug}.mp3`,
-    cover_path: coverPath,
+    cover_path: cover && `${slug}.jpg`,
     source: 'upload',
   }).select('id').single();
-  if (error) throw error;
-  return data.id;
+  if (!error) return data.id;
+  // Se si è persa solo la risposta il brano c'è già: riprovando se ne creerebbe un altro.
+  const { data: saved } = await supabase.from('songs').select('id').eq('slug', slug).maybeSingle();
+  if (!saved) throw error;
+  return saved.id;
 }
 
 const driveBtn = $('#drive-btn');
 
-async function importFiles(list) {
-  filesInput.disabled = driveBtn.disabled = true;
-  uploadStatus.textContent = 'Lettura dei file...';
-
-  const loaded = [];
-  const problems = [];
-  try {
-    const { groups, unused } = groupFiles(await collectFiles(list));
-    if (!groups.length) problems.push('Serve almeno un file MP3.');
-    else if (unused.length) problems.push(`File senza un MP3 con lo stesso nome: ${unused.join(', ')}.`);
-    for (const group of groups) {
-      try {
-        loaded.push(await importSong(group, (text) => { uploadStatus.textContent = `${group.name}: ${text}`; }));
-      } catch (err) {
-        console.error(err);
-        problems.push(`${group.name}: ${err.message}.`);
-      }
-    }
-  } catch (err) {
-    console.error(err);
-    problems.push('Errore: ' + err.message);
+// files: [{ name, blob }], oppure { name, driveId } per ciò che si trova ancora su Google Drive.
+// Prima si aprono gli ZIP, perché i loro file si possono abbinare a quelli scelti fuori.
+function importFiles(files) {
+  uploadStatus.textContent = '';
+  const isZip = ({ name }) => extension(name) === 'zip';
+  const zips = files.filter(isZip);
+  let found = files.filter((file) => !isZip(file));
+  if (!zips.length) {
+    queueSongs(found);
+    return;
   }
-  filesInput.disabled = driveBtn.disabled = false;
+  let left = zips.length;
+  for (const zip of zips) {
+    addUpload(zip.name, async (job) => {
+      await job.step('Lettura del file ZIP', 0);
+      const blob = await fileOf(zip, job, 0, 0.9);
+      await job.step('Apertura del file ZIP', 0.9);
+      found.push(...await openZip(blob));
+      return 'ZIP letto';
+    }, {
+      // Uno ZIP non riuscito non ferma gli altri file; se si riprova, i suoi brani si aggiungono dopo.
+      onEnd: () => {
+        left -= 1;
+        if (left > 0 || !found.length) return;
+        queueSongs(found);
+        found = [];
+      },
+    });
+  }
+}
 
-  const done = loaded.length === 1 ? '1 brano caricato in Limbo.' : loaded.length ? `${loaded.length} brani caricati in Limbo.` : '';
-  uploadStatus.textContent = [done, ...problems].filter(Boolean).join(' ');
-  await loadSongs();
-  // Con un solo brano si passa subito al controllo dei dati letti.
-  if (loaded.length === 1) openWiz(loaded[0]);
+function queueSongs(files) {
+  const { groups, unused } = groupFiles(files);
+  for (const group of groups) {
+    let id = null;
+    addUpload(group.name, async (job) => { id = await importSong(group, job); }, {
+      onEnd: async (state) => {
+        if (state !== 'done') return;
+        await loadSongs();
+        // Con un solo brano si passa subito al controllo dei dati letti, se non si sta facendo altro.
+        const busy = !$('#wiz').classList.contains('hidden') || document.querySelector('dialog[open]');
+        if (groups.length === 1 && !uploading() && !busy) openWiz(id);
+      },
+    });
+  }
+  const problem = !groups.length ? 'Serve almeno un file MP3.'
+    : unused.length ? `File senza un MP3 con lo stesso nome: ${unused.join(', ')}.` : '';
+  if (!problem) return;
+  uploadStatus.textContent = problem;
+  noteUpload(problem);
 }
 
 filesInput.addEventListener('change', () => {
   const list = [...filesInput.files];
   filesInput.value = ''; // così si può riscegliere lo stesso file dopo un errore
-  if (list.length) importFiles(list);
+  if (list.length) importFiles(list.map((file) => ({ name: file.name, blob: file })));
 });
 
 // --- Google Drive ---
@@ -355,9 +397,8 @@ driveBtn.addEventListener('click', async () => {
   }
   driveBtn.disabled = true;
   try {
-    const files = await pickFromDrive((text) => { uploadStatus.textContent = text; });
-    driveBtn.disabled = false;
-    if (files.length) await importFiles(files);
+    const files = await pickFromDrive();
+    if (files.length) importFiles(files);
   } catch (err) {
     console.error(err);
     uploadStatus.textContent = 'Google Drive: ' + err.message;
