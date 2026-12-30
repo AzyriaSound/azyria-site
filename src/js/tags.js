@@ -106,6 +106,23 @@ for (const [, tag, ...names] of OTHER_LANGUAGES) {
 
 export const categoryOf = (tag) => LISTED.get(looseKey(tag))?.category ?? OTHER;
 
+// Ordine alfabetico dei nomi mostrati: "Anni ’60" viene prima di "Anni 2000".
+const names = new Intl.Collator('it', { numeric: true });
+export const byName = (a, b) => names.compare(a.replace(/['’‘]/g, ''), b.replace(/['’‘]/g, ''));
+
+const CATEGORY_ORDER = new Map([...CATEGORIES.map(({ name }) => name), OTHER].map((name, index) => [name, index]));
+
+// L'ordine dei tag, uno solo per tutto il sito: prima quello delle categorie, poi quello alfabetico.
+// ownGenres: i tag di "Genere" restano nell'ordine in cui sono stati aggiunti (MP3 e catalogo).
+// nameOf: il nome su cui ordinare, se si mostra una traduzione.
+export function sortTags(tags, { ownGenres = true, nameOf = tagLabel } = {}) {
+  return [...tags].sort((a, b) => {
+    const category = categoryOf(a);
+    const distance = CATEGORY_ORDER.get(category) - CATEGORY_ORDER.get(categoryOf(b));
+    return distance || (ownGenres && category === 'Genere' ? 0 : byName(nameOf(a), nameOf(b)));
+  });
+}
+
 // Accetta un elenco o un testo separato da virgole. I tag già in uso mantengono la loro grafia.
 export function cleanTags(value, known = []) {
   const list = Array.isArray(value) ? value : String(value ?? '').split(/[,;\n]/);
@@ -136,7 +153,7 @@ export function songTags(song, known = []) {
   const main = mainTag(song);
   const tags = cleanTags(song.tags ?? [], known).filter((tag) =>
     song.is_instrumental ? !needsVoice(tag) : tag !== INSTRUMENTAL);
-  return main && !tags.includes(main) ? [...tags, main] : tags;
+  return sortTags(main && !tags.includes(main) ? [...tags, main] : tags);
 }
 
 // Se il file non dichiara la lingua, vale il tag, purché sia uno solo.

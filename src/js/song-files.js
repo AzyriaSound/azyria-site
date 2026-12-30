@@ -1,7 +1,7 @@
 // song-files.js — legge i dati di un brano da MP3, .json e .lrc e li riscrive nell'MP3
 import MP3Tag from './vendor/mp3tag.js';
 import { hasTimes, languageName, LANGUAGES, parseLrc, songLines, toLrc } from './lyrics.js';
-import { cleanTags, languageFromTags } from './tags.js';
+import { cleanTags, languageFromTags, sortTags } from './tags.js';
 
 // Nei tag MP3 le lingue hanno tre lettere, sul sito due.
 const ISO3 = {
@@ -155,7 +155,7 @@ export function writeMp3(buffer, song, cover, source) {
     language, format: 2, type: 1, descriptor: '',
     data: songLines(song).filter((line) => !line.gap).map(({ time, text }) => ({ time: Math.round(time * 1000), line: `\n${text}` })),
   }]);
-  const tags = song.tags?.join(', ');
+  const tags = song.tags && sortTags(song.tags).join(', ');
   put(DESCRIPTION, tags);
   // Il commento resta com'è, a meno che contenga i tag: il sito prima li scriveva lì.
   const comments = (v2.COMM ?? []).filter((f) => f.text !== tags);

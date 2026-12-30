@@ -2,7 +2,7 @@
 import { fetchEventTypes, publicUrl, supabase } from './api.js';
 import { hasTimes, languageOptions, parseLrc } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
-import { allTags, categoryOf, CATEGORIES, cleanTags, mainTag, needsVoice, OTHER, songTags, tagKey, tagLabel } from './tags.js';
+import { allTags, categoryOf, CATEGORIES, cleanTags, mainTag, needsVoice, OTHER, songTags, sortTags, tagKey, tagLabel } from './tags.js';
 import { escapeHtml as esc } from './text.js';
 import { el, ICON, toast } from './ui.js';
 import { translate } from './i18n.js';
@@ -927,9 +927,11 @@ function openWiz(songId) {
       .then((url) => { if (wizItem === opened && !wizCover) $('#wImg').src = url; })
       .catch((err) => console.warn('Copertina non disponibile:', err));
   }
-  for (const box of $('#wCats').children) box.open = false;
+  for (const box of $('#wCats').children) openCategory(box, false);
+  $('#wTagNote').textContent = '';
   paintOtherTags();
   lastMain = mainTag(formKind());
+  voiceTags = [];
   setTags(songTags(item, allTags(songs)));
   resetCopy();
   wizOpened = formState();
@@ -959,25 +961,45 @@ function closeWiz() {
   document.body.style.overflow = '';
 }
 
-// I tag in elenco si scelgono con i pulsanti della loro categoria, gli altri si scrivono in #wTags.
-let picked = new Set();
+// Ogni categoria ha un campo di testo e i pulsanti dei suoi tag: contano i campi, i pulsanti li riempiono.
+const tagFields = new Map(); // nome della categoria -> campo di testo
 let lastMain = null; // tag della lingua, o "Strumentale": segue i campi della scheda
+let voiceTags = []; // lingue e dialetti tolti passando a "Strumentale", se si torna indietro
 
 const formKind = () => ({ is_instrumental: $('#wInstr').checked, language: $('#wLang').value });
-const formTags = () => songTags({ ...formKind(), tags: [...picked, ...cleanTags($('#wTags').value)] }, allTags(songs));
 
+// "Lavoro" è un tema del testo o un momento d'ascolto secondo il campo in cui è scritto.
+function writtenTags() {
+  return [...tagFields].flatMap(([name, field]) => {
+    const listed = CATEGORIES.find((category) => category.name === name)?.tags ?? [];
+    return cleanTags(field.value).map((tag) => listed.find((t) => tagLabel(t) === tagLabel(tag)) ?? tag);
+  });
+}
+const formTags = () => songTags({ ...formKind(), tags: writtenTags() }, allTags(songs));
+
+// I tag tornano nei campi in ordine; quelli di "Genere" restano come sono stati aggiunti.
 function setTags(tags) {
-  picked = new Set(tags.filter((tag) => categoryOf(tag) !== OTHER));
-  $('#wTags').value = tags.filter((tag) => categoryOf(tag) === OTHER).join(', ');
+  const sorted = sortTags(tags);
+  for (const [name, field] of tagFields) {
+    field.value = sorted.filter((tag) => categoryOf(tag) === name).map(tagLabel).join(', ');
+  }
   paintTags();
 }
 
 // Cambiando lingua il tag di quella precedente se ne va.
 function followMain() {
   const main = mainTag(formKind());
-  if (main !== lastMain) picked.delete(lastMain);
+  let tags = writtenTags();
+  if (main !== lastMain) tags = tags.filter((tag) => tag !== lastMain);
+  if ($('#wInstr').checked) {
+    const voice = tags.filter(needsVoice);
+    if (voice.length) voiceTags = voice;
+  } else {
+    tags.push(...voiceTags);
+    voiceTags = [];
+  }
   lastMain = main;
-  paintTags();
+  setTags(songTags({ ...formKind(), tags }, allTags(songs)));
 }
 
 function tagChip(tag) {
@@ -987,33 +1009,54 @@ function tagChip(tag) {
   return chip;
 }
 
+// A sinistra il nome, che apre i pulsanti; a destra il campo con i tag separati da virgole.
 function categoryBox(name, groups) {
-  const box = el('details', 'rounded-xl border border-zinc-700 mt-2');
+  const box = el('div', 'rounded-xl border border-zinc-700 mt-2');
   box.dataset.category = name;
-  const summary = el('summary', 'cursor-pointer px-3 py-2 text-sm font-bold');
-  summary.append(name, el('span', 'chosen font-normal text-[var(--accent)]'));
-  box.append(summary);
+  const id = `wCat${tagFields.size}`;
+  const row = el('div', 'grid grid-cols-[8.5rem_1fr] sm:grid-cols-[13rem_1fr] items-center gap-2 p-2');
+  const toggle = el('button', 'text-left text-sm font-bold py-1');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-controls', id);
+  toggle.append(el('span', 'mark mr-1', '▸'), name);
+  const field = el('input', 'fld disabled:opacity-50');
+  field.autocomplete = 'off';
+  field.setAttribute('aria-label', `${name}: tag separati da virgole`);
+  tagFields.set(name, field);
+  row.append(toggle, field);
+  const chips = el('div', 'pb-1');
+  chips.id = id;
+  chips.hidden = true;
   for (const [title, tags] of groups) {
-    if (title) box.append(el('p', 'px-3 text-xs text-zinc-400', title));
-    const row = el('div', 'flex flex-wrap gap-2 px-3 pt-1 pb-3');
-    row.append(...tags.map(tagChip));
-    box.append(row);
+    if (title) chips.append(el('p', 'px-3 text-xs text-zinc-400', title));
+    const line = el('div', 'flex flex-wrap gap-2 px-3 pt-1 pb-3');
+    line.append(...tags.map(tagChip));
+    chips.append(line);
   }
+  box.append(row, chips);
   return box;
 }
 
-$('#wCats').append(...CATEGORIES.map(({ name, tags, groups }) =>
-  categoryBox(name, groups ? Object.entries(groups) : [['', tags]])));
+function openCategory(box, open) {
+  const toggle = box.querySelector('[aria-expanded]');
+  toggle.setAttribute('aria-expanded', open);
+  toggle.querySelector('.mark').textContent = open ? '▾' : '▸';
+  box.lastElementChild.hidden = !open;
+}
 
-// Sotto al campo libero, i tag fuori elenco già usati da qualche brano.
+$('#wCats').append(...CATEGORIES.map(({ name, tags, groups }) =>
+  categoryBox(name, groups ? Object.entries(groups) : [['', tags]])), categoryBox(OTHER, [['', []]]));
+
+// I tag fuori elenco già usati da qualche brano.
 function paintOtherTags() {
   const others = allTags(songs).filter((tag) => categoryOf(tag) === OTHER);
-  $('#wTagChips').replaceChildren(...others.map(tagChip));
+  $('#wCats').lastElementChild.lastElementChild.firstElementChild.replaceChildren(...others.map(tagChip));
 }
 
 function paintTags() {
   const chosen = formTags();
-  for (const chip of $('#wTagBox').querySelectorAll('[data-tag]')) {
+  for (const chip of $('#wCats').querySelectorAll('[data-tag]')) {
     const { tag } = chip.dataset;
     chip.setAttribute('aria-pressed', chosen.includes(tag));
     // Questi due si cambiano dalla lingua del testo e dalla scelta "Con testo / Strumentale".
@@ -1021,15 +1064,28 @@ function paintTags() {
     chip.disabled = tag === lastMain || tag === 'Strumentale' || voiceless;
     chip.title = voiceless ? 'Non serve per un brano strumentale' : chip.disabled ? 'Segue la scelta fatta qui sopra' : '';
   }
-  for (const box of $('#wCats').children) {
-    const names = chosen.filter((tag) => categoryOf(tag) === box.dataset.category).map(tagLabel);
-    box.querySelector('.chosen').textContent = names.length ? ` · ${names.join(', ')}` : '';
-  }
+  for (const name of ['Lingua', 'Dialetto']) tagFields.get(name).disabled = $('#wInstr').checked;
 }
 
-$('#wTagBox').addEventListener('click', (e) => {
+// Finito di scrivere, ogni tag va nella sua categoria: se si sposta, la scheda lo dice.
+function tidyTags(e) {
+  const from = [...tagFields].find(([, field]) => field === e.target)?.[0];
+  if (!from) return;
+  const written = cleanTags(e.target.value);
+  setTags(formTags());
+  const kept = new Set(cleanTags(e.target.value));
+  const moved = written.filter((tag) => !kept.has(tag) && categoryOf(tag) !== from);
+  $('#wTagNote').textContent = moved.map((tag) => `"${tagLabel(tag)}" è in ${categoryOf(tag)}.`).join(' ');
+}
+
+$('#wCats').addEventListener('input', paintTags);
+$('#wCats').addEventListener('change', tidyTags);
+$('#wCats').addEventListener('click', (e) => {
+  const toggle = e.target.closest('[aria-expanded]');
+  if (toggle) openCategory(toggle.closest('[data-category]'), toggle.getAttribute('aria-expanded') !== 'true');
   const tag = e.target.closest('[data-tag]')?.dataset.tag;
   if (!tag) return;
+  $('#wTagNote').textContent = '';
   const tags = formTags();
   setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag]);
 });
@@ -1241,8 +1297,8 @@ function formValues() {
   };
 }
 
-// Per l'elenco dei tag conta il contenuto, non l'ordine.
-const comparable = (value) => JSON.stringify(Array.isArray(value) ? [...value].sort() : value ?? null);
+// Per i tag conta solo l'ordine che si può scegliere, quello di "Genere".
+const comparable = (value) => JSON.stringify(Array.isArray(value) ? sortTags(value) : value ?? null);
 const formState = () => JSON.stringify(Object.values(formValues()).map(comparable));
 
 // Per una bozza basta il titolo: il resto si può completare dopo.
@@ -1390,9 +1446,6 @@ $('#cAll').addEventListener('change', (e) => {
 $('#cApply').addEventListener('click', copyDetails);
 for (const id of ['#wSung', '#wInstr']) $(id).addEventListener('change', paintKind);
 $('#wLang').addEventListener('change', followMain);
-$('#wTags').addEventListener('input', paintTags);
-// Un tag dell'elenco scritto a mano passa nella sua categoria.
-$('#wTags').addEventListener('change', () => setTags(formTags()));
 $('#wCov').addEventListener('change', (e) => pickCover(e.target.files[0]));
 $('#wLrcFile').addEventListener('change', (e) => pickLrc(e.target.files[0]));
 

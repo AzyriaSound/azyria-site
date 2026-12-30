@@ -6,7 +6,7 @@ import { t, tagName, tagNames } from './i18n.js';
 import { setupFilm } from './film.js';
 import { enqueue, markPlaying, onTime, openNowPlaying, playFromTime, playList, playNext, setupPlayer, toggleSong } from './player.js';
 import { openAddTo, paintLikes, setupLibrary } from './library.js';
-import { allTags, categoryOf, songTags, usedCategories } from './tags.js';
+import { allTags, byName, categoryOf, songTags, usedCategories } from './tags.js';
 import { escapeHtml as esc } from './text.js';
 import { $, coverUrl, el, ICON, share, songLink } from './ui.js';
 
@@ -81,7 +81,7 @@ function renderFilters() {
   const open = categories.find(({ name }) => name === openCategory);
   $('#filterTags').hidden = !open;
   $('#filterTags').setAttribute('aria-label', openCategory ? tagName(openCategory) : '');
-  $('#filterTags').replaceChildren(...(open?.tags ?? []).map((tag) =>
+  $('#filterTags').replaceChildren(...(open?.tags ?? []).sort((a, b) => byName(tagName(a), tagName(b))).map((tag) =>
     filterChip(tagName(tag), tag, { pressed: activeTags.has(tag) })));
 
   $('#filterActive').hidden = !active.length;
@@ -153,7 +153,7 @@ function renderCatalog() {
         <span class="play-icon play-round absolute right-3 bottom-3">${ICON.play}</span>
       </button>
       <div class="p-4">
-        <div class="flex flex-wrap gap-1">${tagNames(s.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+        <div class="flex flex-wrap gap-1">${tagNames(s.tags, true).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
         <div class="flex items-start gap-1 mt-2">
           <h3 class="text-lg font-bold flex-1 min-w-0">${esc(s.title)}</h3>
           <button type="button" data-like="${s.id}" class="shrink-0 icon-btn icon-btn-s accent-text"></button>
