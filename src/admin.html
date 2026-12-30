@@ -70,9 +70,9 @@
           <span class="text-xs text-zinc-400">MP3, .lrc, .json, copertina o ZIP, anche più brani insieme</span>
           <input type="file" id="files-input" multiple accept=".mp3,.zip,.json,.lrc,.jpg,.jpeg,.png,.webp" class="sr-only">
         </label>
-        <button id="drive-btn" class="rounded-2xl border-2 border-dashed border-zinc-700 p-4 text-center hover:border-violet-400 transition">
-          <span class="font-bold block">☁ Importa da Google Drive</span>
-          <span class="text-xs text-zinc-400">Simulato: serve la Drive API lato server</span>
+        <button type="button" id="drive-btn" class="disabled:opacity-50 rounded-2xl border-2 border-dashed border-zinc-700 p-4 text-center hover:border-violet-400 transition">
+          <span class="font-bold block">☁ Carica da Google Drive</span>
+          <span id="drive-note" class="text-xs text-zinc-400">Gli stessi file, scelti dal tuo Drive</span>
         </button>
       </div>
 
@@ -98,7 +98,7 @@
 
     <section class="mt-10" aria-labelledby="h-str">
       <h2 id="h-str" class="text-xl font-bold">Versioni strumentali</h2>
-      <p class="text-sm text-zinc-400 mt-1">Carica l’MP3 strumentale di un brano pubblicato: da quel momento si può acquistare dal sito.</p>
+      <p class="text-sm text-zinc-400 mt-1">Carica l’MP3 strumentale di un brano con testo: da quel momento si può acquistare dal sito. Nel file vengono scritti anche testo e testo sincronizzato.</p>
       <ul id="instrumentals" class="space-y-2 mt-3"></ul>
     </section>
 
@@ -154,6 +154,15 @@
         <div><label class="lbl" for="wA">Artista</label><input id="wA" class="fld" placeholder="Azyria"></div>
       </div>
 
+      <fieldset class="mt-3">
+        <legend class="lbl" style="margin-top:0">Tipo di brano</legend>
+        <div class="flex gap-6 mt-2">
+          <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="wKind" id="wSung" class="w-4 h-4 accent-green-500"> Con testo</label>
+          <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="wKind" id="wInstr" class="w-4 h-4 accent-green-500"> Strumentale</label>
+        </div>
+      </fieldset>
+
+      <div id="wTexts">
       <label class="lbl" for="wLang">Lingua del testo</label>
       <select id="wLang" class="fld"><option value="">Da scegliere</option></select>
 
@@ -164,6 +173,7 @@
       <label class="lbl" for="wLrc">Testo sincronizzato (.lrc)</label>
       <textarea id="wLrc" rows="6" class="fld font-mono text-sm" placeholder="[00:12.50]Prima riga"></textarea>
       <label class="text-xs text-zinc-400 block mt-1">Carica un file .lrc <input id="wLrcFile" type="file" accept=".lrc,.txt" class="text-xs"></label>
+      </div>
 
       <label class="lbl" for="wTags">Tag separati da virgole</label>
       <input id="wTags" class="fld" autocomplete="off">
@@ -189,6 +199,33 @@
     <button type="button" id="dConfirm" class="bg-red-600 text-white font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition disabled:opacity-50"></button>
   </div>
 </dialog>
+
+<!-- File di un brano -->
+<dialog id="files" aria-labelledby="fTitle" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
+  <div class="flex justify-between items-start gap-3">
+    <h3 id="fTitle" class="text-xl font-extrabold min-w-0 break-words"></h3>
+    <button type="button" id="fClose" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button>
+  </div>
+  <ul id="fList" class="mt-2"></ul>
+  <p class="text-xs text-zinc-400 mt-3">Se cambi un MP3, nel file nuovo vengono scritti i dati del sito. Quelli che sul sito mancano si prendono dal file.</p>
+  <button type="button" id="fAll" class="mt-4 w-full bg-white text-black font-bold rounded-full py-3 active:scale-95 transition disabled:opacity-50">Scarica tutto in uno ZIP</button>
+  <p id="fStatus" role="status" class="text-sm text-zinc-300 mt-2"></p>
+</dialog>
+
+<!-- Player: compare quando si ascolta un brano -->
+<section id="player" hidden aria-label="Player" class="fixed bottom-0 inset-x-0 z-30 bg-[#15151bf2] backdrop-blur border-t border-zinc-800" style="padding-bottom:env(safe-area-inset-bottom)">
+  <div class="max-w-4xl mx-auto px-3 py-2">
+    <div class="flex items-center gap-3">
+      <img id="pCover" alt="" class="w-12 h-12 rounded-lg bg-zinc-800 shrink-0 object-cover">
+      <div class="min-w-0 flex-1"><p id="pTitle" class="font-bold truncate"></p><p id="pSub" class="text-xs text-zinc-400 truncate"></p></div>
+      <button type="button" id="pBtn" class="shrink-0 w-11 h-11 rounded-full bg-white text-black flex items-center justify-center active:scale-95 transition"></button>
+      <button type="button" id="pClose" aria-label="Chiudi il player" class="shrink-0 text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button>
+    </div>
+    <div class="flex items-center gap-2 mt-2 text-[11px] text-zinc-400 tabular-nums">
+      <span id="tNow" class="w-9 text-right">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Avanzamento"><span id="tDur" class="w-9"></span>
+    </div>
+  </div>
+</section>
 
 <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 z-[60] bg-white text-black font-medium rounded-full px-5 py-3 text-sm shadow-lg max-w-[90vw] text-center" style="bottom:calc(120px + env(safe-area-inset-bottom))"></div>
 

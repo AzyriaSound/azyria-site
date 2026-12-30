@@ -7,6 +7,12 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_VPkDKEuJGYve3xidrMDP0A_vqHaGlpZ
 // Anti-spam Cloudflare Turnstile: chiave pubblica del sito, vuota finché non è attivo.
 export const TURNSTILE_SITE_KEY = '';
 
+// Google Drive nel backoffice: ID client OAuth e chiave API. Sono codici pubblici per natura, limitati
+// a questo sito dalla console Google; il "client secret" non serve e non va mai messo qui.
+// Finché sono vuoti il pulsante spiega che manca il collegamento.
+export const GOOGLE_CLIENT_ID = '';
+export const GOOGLE_API_KEY = '';
+
 // Prezzi mostrati nel carrello, in euro. L'importo incassato è quello impostato su Stripe:
 // se cambia là, va aggiornato anche qui.
 export const PRICES = { download: 1, strumentale: 1, canzone: 5 };
