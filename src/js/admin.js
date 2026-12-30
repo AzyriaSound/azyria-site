@@ -20,7 +20,9 @@ const menuPanel = $('#menu-panel');
 
 // --- Stato ---
 let songs = []; // tutti i brani in limbo e pubblicati, senza quelli eliminati
+let drafts = new Map(); // bozze dei brani pubblicati, per id del brano
 let wizItem = null; // brano aperto nella scheda di modifica
+let wizOpened = ''; // contenuto della scheda appena aperta, per sapere se è cambiata
 let wizCover = null; // nuova copertina scelta, già alleggerita
 
 // --- Toast ---
@@ -366,8 +368,13 @@ driveBtn.addEventListener('click', async () => {
 
 // --- Elenchi dei brani ---
 async function loadSongs() {
-  const { data, error } = await supabase.from('songs').select('*').neq('status', 'removed')
-    .order('published_at', { ascending: false }).order('created_at', { ascending: false });
+  const [{ data, error }, saved] = await Promise.all([
+    supabase.from('songs').select('*').neq('status', 'removed')
+      .order('published_at', { ascending: false }).order('created_at', { ascending: false }),
+    supabase.from('song_drafts').select('*'),
+  ]);
+  if (saved.error) toast('Bozze non disponibili: ' + saved.error.message);
+  else drafts = new Map(saved.data.map((draft) => [draft.song_id, draft]));
   if (error) {
     for (const id of ['#limbo', '#published']) $(id).replaceChildren(inboxRow('Errore: ' + error.message));
     return;
@@ -405,7 +412,7 @@ function songItem(song, action) {
     <li class="flex flex-wrap items-center justify-end gap-3 p-3 rounded-xl bg-[var(--card)]">
       <div class="min-w-0 basis-full sm:basis-0 grow">
         <p class="font-bold truncate">${esc(song.title)}</p>
-        <p class="text-xs text-zinc-400">${esc((song.is_instrumental ? 'Strumentale · ' : '') + (gaps.length ? 'Manca: ' + gaps.join(', ') : 'Dati completi'))}</p>
+        <p class="text-xs text-zinc-400">${esc((drafts.has(song.id) ? 'Bozza da pubblicare · ' : '') + (song.is_instrumental ? 'Strumentale · ' : '') + (gaps.length ? 'Manca: ' + gaps.join(', ') : 'Dati completi'))}</p>
       </div>
       <button type="button" class="preview-btn shrink-0 w-10 h-10 rounded-full bg-[var(--card2)] flex items-center justify-center active:scale-95 transition" data-id="${song.id}"></button>
       <button type="button" class="wiz-btn shrink-0 bg-[var(--violet)] font-bold rounded-full px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}">${action}</button>
@@ -908,6 +915,7 @@ async function askDelete(id) {
     button: count ? 'Togli dal sito' : 'Elimina per sempre',
     run: async () => {
       const { kept, clean } = await callFunction('delete-song', { songId: id });
+      await dropDraft(id).catch((err) => console.warn('Bozza non eliminata:', err));
       if (playing?.id === id) closePlayer();
       return (kept ? `"${song.title}" tolto dal sito. Il file resta per chi lo ha comprato o lo sta pagando.` : `"${song.title}" eliminato.`)
         + (clean ? '' : ' Un file però è rimasto nell’archivio.');
@@ -924,15 +932,15 @@ $('#wLang').append(...languageOptions().map(({ code, name }) => new Option(name,
 function openWiz(songId) {
   wizItem = songs.find((s) => s.id === songId);
   if (!wizItem) return;
-  const item = wizItem;
-  const limbo = item.status === 'limbo';
+  const limbo = wizItem.status === 'limbo';
+  const draft = drafts.get(songId);
+  const item = { ...wizItem, ...draft?.changes };
   wizCover = null;
   wizStatus('');
 
   $('#wTitle').textContent = limbo ? 'Controlla e pubblica' : 'Modifica brano';
   $('#wFile').textContent = limbo ? (item.published_at ? 'Riportato nel Limbo: non è sul sito' : 'Non ancora pubblicato') : `Pubblicato · /brano/${item.slug}`;
-  $('#wPublish').hidden = !limbo;
-  $('#wSave').textContent = limbo ? 'Salva senza pubblicare' : 'Salva le modifiche';
+  $('#wDraft').hidden = !draft;
   $('#wT').value = item.title || '';
   $('#wA').value = item.artist || 'Azyria';
   $(item.is_instrumental ? '#wInstr' : '#wSung').checked = true;
@@ -944,9 +952,10 @@ function openWiz(songId) {
   $('#wCov').value = '';
   $('#wLrcFile').value = '';
   $('#wImg').src = EMPTY_COVER;
-  if (item.cover_path) {
-    Promise.resolve(songUrl(item, 'covers', item.cover_path))
-      .then((url) => { if (wizItem === item && !wizCover) $('#wImg').src = url; })
+  if (draft?.cover_path || item.cover_path) {
+    const opened = wizItem;
+    Promise.resolve(draft?.cover_path ? limboUrl(draft.cover_path) : songUrl(item, 'covers', item.cover_path))
+      .then((url) => { if (wizItem === opened && !wizCover) $('#wImg').src = url; })
       .catch((err) => console.warn('Copertina non disponibile:', err));
   }
   for (const box of $('#wCats').children) box.open = false;
@@ -954,6 +963,7 @@ function openWiz(songId) {
   lastMain = mainTag(formKind());
   setTags(songTags(item, allTags(songs)));
   resetCopy();
+  wizOpened = formState();
 
   $('#wiz').classList.remove('hidden');
   $('#wForm').scrollTop = 0;
@@ -967,8 +977,14 @@ function paintKind() {
   paintCopy();
 }
 
-function closeWiz() {
+// La X chiude subito solo se non c'è nulla da perdere.
+function leaveWiz() {
   if ($('#wFields').disabled) return; // salvataggio in corso
+  if (wizCover || formState() !== wizOpened) $('#leave').showModal();
+  else closeWiz();
+}
+
+function closeWiz() {
   wizItem = null;
   $('#wiz').classList.add('hidden');
   document.body.style.overflow = '';
@@ -1240,10 +1256,11 @@ async function saveDetails(song, values, newCover, status) {
   }
 }
 
-function readForm() {
+// Ciò che c'è nella scheda, anche se incompleto.
+function formValues() {
   const instrumental = $('#wInstr').checked;
   const synced = instrumental ? '' : $('#wLrc').value.trim();
-  const values = {
+  return {
     is_instrumental: instrumental,
     title: $('#wT').value.trim(),
     artist: $('#wA').value.trim() || 'Azyria',
@@ -1253,15 +1270,80 @@ function readForm() {
     story: $('#wS').value.trim() || null,
     tags: formTags(),
   };
+}
+
+// Per l'elenco dei tag conta il contenuto, non l'ordine.
+const comparable = (value) => JSON.stringify(Array.isArray(value) ? [...value].sort() : value ?? null);
+const formState = () => JSON.stringify(Object.values(formValues()).map(comparable));
+
+// Per una bozza basta il titolo: il resto si può completare dopo.
+function readForm(publishing) {
+  const values = formValues();
+  const synced = values.synced_lyrics;
   if (!values.title) throw new Error('Il titolo è obbligatorio.');
+  if (!publishing) return values;
   if (synced && !hasTimes(synced)) throw new Error('Il testo sincronizzato non contiene tempi come [00:12.50].');
   if (values.lyrics && !values.language) throw new Error('Scegli la lingua del testo.');
   return values;
 }
 
-async function saveSong(item) {
-  await saveDetails(item, readForm(), wizCover, wizStatus);
+async function saveSong(item, publishing) {
+  const draftCover = drafts.get(item.id)?.cover_path;
+  const values = readForm(publishing);
+  const cover = wizCover ?? (draftCover ? await download('limbo', draftCover) : null);
+  await saveDetails(item, values, cover, wizStatus);
   wizCover = null;
+  await dropDraft(item.id);
+}
+
+// Bozza di un brano pubblicato: sito e MP3 restano com'erano finché non si pubblica.
+async function saveDraft(item) {
+  wizStatus('Salvataggio della bozza...');
+  const old = drafts.get(item.id);
+  const changes = Object.fromEntries(Object.entries(formValues())
+    .filter(([key, value]) => comparable(value) !== comparable(item[key])));
+  let coverPath = old?.cover_path ?? null;
+  if (wizCover) {
+    coverPath = `${item.slug}-bozza-${Date.now()}.jpg`;
+    await uploadTo('limbo', coverPath, wizCover);
+  }
+  if (!coverPath && !Object.keys(changes).length) {
+    await dropDraft(item.id); // la scheda è tornata uguale al brano pubblicato
+    return;
+  }
+  const { error } = await supabase.from('song_drafts')
+    .upsert({ song_id: item.id, changes, cover_path: coverPath, updated_at: new Date().toISOString() });
+  if (error) throw error;
+  if (old?.cover_path && old.cover_path !== coverPath) await removeDraftCover(old.cover_path);
+}
+
+async function dropDraft(id) {
+  const draft = drafts.get(id);
+  if (!draft) return;
+  const { error } = await supabase.from('song_drafts').delete().eq('song_id', id);
+  if (error) throw new Error('La bozza non è stata eliminata: ' + error.message);
+  drafts.delete(id);
+  if (draft.cover_path) await removeDraftCover(draft.cover_path);
+}
+
+async function removeDraftCover(path) {
+  const { error } = await supabase.storage.from('limbo').remove([path]);
+  if (error) console.warn('Copertina della bozza non eliminata:', error);
+}
+
+function askDropDraft() {
+  const { id, title } = wizItem;
+  ask({
+    title: 'Eliminare la bozza?',
+    text: `Le modifiche non pubblicate di "${title}" andranno perse. La versione sul sito non cambia.`,
+    again: `Vuoi davvero eliminare la bozza di "${title}"? Non si può annullare.`,
+    button: 'Elimina la bozza',
+    run: async () => {
+      await dropDraft(id);
+      closeWiz();
+      return 'Bozza eliminata.';
+    },
+  });
 }
 
 async function publishSong(item) {
@@ -1290,13 +1372,15 @@ async function submitWiz(e) {
   const item = wizItem;
   if (!item) return;
   const publishing = e.submitter === $('#wPublish');
+  const limbo = item.status === 'limbo';
+  const draft = !limbo && !publishing;
   try {
-    if (publishing && !hasOwnTags({ ...formKind(), tags: formTags() })) throw new Error('Aggiungi almeno un tag.');
-    if ($('#wInstr').checked && (item.lyrics || item.synced_lyrics)
+    if (!draft && $('#wInstr').checked && (item.lyrics || item.synced_lyrics)
       && !confirm('Come brano strumentale perderà il testo e il testo sincronizzato già salvati, anche nel file MP3. Continuare?')) return;
     $('#wFields').disabled = true;
-    await saveSong(item);
-    if (publishing) await publishSong(item);
+    if (draft) await saveDraft(item);
+    else await saveSong(item, publishing);
+    if (publishing && limbo) await publishSong(item);
   } catch (err) {
     console.error(err);
     wizStatus(err.message);
@@ -1307,13 +1391,26 @@ async function submitWiz(e) {
   }
   $('#wFields').disabled = false;
   closeWiz();
-  toast(publishing ? `"${item.title}" pubblicato nel catalogo!` : `"${item.title}" aggiornato.`);
+  toast(!publishing ? `Bozza di "${item.title}" salvata.` : limbo ? `"${item.title}" pubblicato nel catalogo!` : `"${item.title}" aggiornato sul sito.`);
   loadSongs();
 }
 
 // Niente onclick nell'HTML: la Content-Security-Policy blocca il codice in linea.
 $('#wForm').addEventListener('submit', submitWiz);
-$('#wClose').addEventListener('click', closeWiz);
+// Invio in un campo non deve pubblicare: si salva solo con i pulsanti.
+$('#wForm').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('input')) e.preventDefault();
+});
+$('#wClose').addEventListener('click', leaveWiz);
+$('#wDraftDrop').addEventListener('click', askDropDraft);
+$('#leave').addEventListener('click', (e) => {
+  const choice = e.target.closest('button')?.dataset.leave;
+  if (!choice) return;
+  $('#leave').close();
+  if (choice === 'publish') $('#wForm').requestSubmit($('#wPublish'));
+  if (choice === 'draft') $('#wForm').requestSubmit($('#wSave'));
+  if (choice === 'discard') closeWiz();
+});
 $('#wRead').addEventListener('click', readFromMp3);
 $('#cSong').addEventListener('change', paintCopy);
 $('#cFields').addEventListener('change', paintCopy);
@@ -1329,7 +1426,6 @@ $('#wTags').addEventListener('input', paintTags);
 $('#wTags').addEventListener('change', () => setTags(formTags()));
 $('#wCov').addEventListener('change', (e) => pickCover(e.target.files[0]));
 $('#wLrcFile').addEventListener('change', (e) => pickLrc(e.target.files[0]));
-$('#wiz').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeWiz(); });
 
 // --- Avvio ---
 checkSession();

@@ -138,6 +138,10 @@
       <button type="button" id="wClose" aria-label="Chiudi" class="text-3xl text-zinc-400 leading-none px-2 active:scale-90 transition">×</button>
     </div>
     <p id="wFile" class="text-xs text-zinc-400 break-words"></p>
+    <div id="wDraft" hidden class="mt-3 rounded-xl border border-zinc-700 p-3 text-sm">
+      <p>Stai vedendo una bozza: queste modifiche non sono ancora sul sito.</p>
+      <button type="button" id="wDraftDrop" class="chip mt-2">Elimina la bozza</button>
+    </div>
 
     <fieldset id="wFields" class="min-w-0">
       <button type="button" id="wRead" class="chip mt-3">Leggi i dati dal file MP3</button>
@@ -200,11 +204,23 @@
       <textarea id="wS" rows="4" class="fld"></textarea>
 
       <button type="submit" id="wPublish" class="mt-5 w-full bg-[var(--accent)] text-black font-extrabold rounded-full py-3 active:scale-95 transition">Salva e pubblica</button>
-      <button type="submit" id="wSave" class="mt-3 w-full bg-white text-black font-extrabold rounded-full py-3 active:scale-95 transition"></button>
+      <button type="submit" id="wSave" class="mt-3 w-full bg-white text-black font-extrabold rounded-full py-3 active:scale-95 transition">Salva come bozza</button>
     </fieldset>
     <p id="wStatus" role="status" class="text-sm text-zinc-300 mt-3"></p>
   </form>
 </div>
+
+<!-- Chiusura della scheda con modifiche non salvate -->
+<dialog id="leave" aria-labelledby="lTitle" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
+  <h3 id="lTitle" class="text-xl font-extrabold">Vuoi salvare le modifiche?</h3>
+  <p class="text-sm text-zinc-300 mt-3">Come bozza restano qui nel backoffice e il sito non cambia finché non le pubblichi.</p>
+  <div class="grid gap-2 mt-5">
+    <button type="button" data-leave="publish" class="w-full bg-[var(--accent)] text-black font-extrabold rounded-full py-3 active:scale-95 transition">Salva e pubblica</button>
+    <button type="button" data-leave="draft" class="w-full bg-white text-black font-extrabold rounded-full py-3 active:scale-95 transition">Salva come bozza</button>
+    <button type="button" data-leave="discard" class="w-full bg-red-600 text-white font-bold rounded-full py-3 active:scale-95 transition">Cancella le modifiche</button>
+    <button type="button" data-leave="stay" class="chip justify-self-center mt-1">Continua a modificare</button>
+  </div>
+</dialog>
 
 <!-- Conferma prima di eliminare un brano o riportarlo nel Limbo -->
 <dialog id="del" aria-labelledby="dTitle" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
