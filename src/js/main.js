@@ -144,18 +144,18 @@ function renderCatalog() {
     <article id="c${s.id}" class="rounded-2xl bg-[var(--card)] overflow-hidden">
       <button class="play-cover relative block w-full active:scale-95 transition" data-id="${s.id}" aria-label="Riproduci ${esc(s.title)}">
         <img src="${esc(coverUrl(s))}" alt="Copertina di ${esc(s.title)}" class="w-full aspect-square object-cover">
-        <span class="play-icon absolute right-3 bottom-3 w-12 h-12 rounded-full bg-[var(--accent)] text-black flex items-center justify-center shadow-lg">${ICON.play}</span>
+        <span class="play-icon absolute right-3 bottom-3 w-12 h-12 rounded-full btn-accent flex items-center justify-center shadow-lg">${ICON.play}</span>
       </button>
       <div class="p-4">
         <div class="flex flex-wrap gap-1">${tagLabels(s.tags).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
         <div class="flex items-start gap-1 mt-2">
           <h3 class="text-lg font-bold flex-1 min-w-0">${esc(s.title)}</h3>
-          <button type="button" data-like="${s.id}" class="shrink-0 p-1 text-[var(--accent)] active:scale-90 transition"></button>
-          <button type="button" data-menu="${s.id}" aria-label="Altre azioni per ${esc(s.title)}" class="shrink-0 p-1 text-zinc-300 active:scale-90 transition">${ICON.more}</button>
+          <button type="button" data-like="${s.id}" class="shrink-0 icon-btn icon-btn-s accent-text"></button>
+          <button type="button" data-menu="${s.id}" aria-label="Altre azioni per ${esc(s.title)}" class="shrink-0 icon-btn icon-btn-s text-zinc-300">${ICON.more}</button>
         </div>
-        <p class="text-sm text-zinc-400 mt-1 line-clamp-3">${esc(s.story)}</p>
+        <p class="muted mt-1 line-clamp-3">${esc(s.story)}</p>
         <div class="flex items-center justify-between gap-3 mt-3">
-          <button class="open-modal text-sm font-bold text-violet-300 underline underline-offset-2 active:scale-95 transition" data-id="${s.id}">Scheda Brano →</button>
+          <button class="open-modal text-sm font-bold link active:scale-95 transition" data-id="${s.id}">Scheda Brano →</button>
           ${s.master_path ? cartButton('download', s.id, 'chip active:scale-95') : ''}
         </div>
       </div>

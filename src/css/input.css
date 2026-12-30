@@ -1,19 +1,13 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@import "./theme.css";
+@import "./components.css";
 
 @source "../index.html";
-@source "../admin.html";
 @source "../grazie.html";
 @source "../account.html";
 @source "../privacy.html";
 @source "../js/**/*.js";
 
-:root {
-  --bg: #0e0e12;
-  --card: #18181f;
-  --card2: #22222c;
-  --accent: #1ed760;
-  --violet: #8b5cf6;
-}
 
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }

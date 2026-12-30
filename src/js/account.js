@@ -44,7 +44,7 @@ $('#logout').addEventListener('click', () => supabase.auth.signOut({ scope: 'loc
 // --- Acquisti ---
 function songRow(song) {
   const li = document.createElement('li');
-  li.className = 'flex items-center gap-3 p-3 rounded-xl bg-[var(--card)]';
+  li.className = 'list-card';
 
   const img = document.createElement('img');
   img.alt = '';
@@ -57,13 +57,13 @@ function songRow(song) {
   title.className = 'font-bold truncate';
   title.textContent = song.title;
   const date = document.createElement('p');
-  date.className = 'text-xs text-zinc-400';
+  date.className = 'note';
   date.textContent = `Acquistato il ${fmtDate(song.purchased_at)}`;
   text.append(title, date);
 
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'shrink-0 bg-[var(--accent)] text-black font-bold rounded-full px-4 py-2 text-sm active:scale-95 transition';
+  button.className = 'shrink-0 btn-accent btn px-4 py-2 text-sm';
   button.textContent = 'Scarica';
   button.setAttribute('aria-label', `Scarica ${song.title}`);
   button.addEventListener('click', async () => {
@@ -85,7 +85,7 @@ function songRow(song) {
 
 function customRow(order) {
   const li = document.createElement('li');
-  li.className = 'flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--card)]';
+  li.className = 'list-card justify-between';
   const text = document.createElement('p');
   text.className = 'text-sm';
   text.textContent = `Canzone su misura del ${fmtDate(order.purchased_at)}`;

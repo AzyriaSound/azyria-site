@@ -10,10 +10,10 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <header class="px-5 pb-4 max-w-4xl mx-auto flex items-start justify-between gap-3" style="padding-top:calc(1.5rem + env(safe-area-inset-top))">
+  <header class="topbar" style="padding-top:calc(1.5rem + env(safe-area-inset-top))">
     <div>
-      <p class="text-xs tracking-widest text-violet-300 uppercase"><a href="/" class="inline-block py-1 hover:text-white active:scale-95 transition">Azyria · Note Sintetiche</a></p>
-      <h1 class="text-3xl font-extrabold tracking-tight">I miei brani</h1>
+      <p class="eyebrow"><a href="/" class="home-link">Azyria · Note Sintetiche</a></p>
+      <h1 class="site-title">I miei brani</h1>
     </div>
     <div class="flex gap-2 shrink-0">
       <a href="/" class="chip">← Sito</a>
@@ -21,27 +21,27 @@
     </div>
   </header>
 
-  <main class="max-w-4xl mx-auto px-4">
+  <main class="page">
     <section id="login-section" hidden>
       <div class="rounded-2xl p-6 bg-[var(--card)] border border-zinc-800 max-w-md mx-auto mt-6">
-        <h2 class="text-xl font-bold">Accedi o crea il tuo account</h2>
-        <p class="text-sm text-zinc-400 mt-1">Ti mandiamo un link via email: niente password. Usa la stessa email dei tuoi acquisti per ritrovarli.</p>
+        <h2 class="title">Accedi o crea il tuo account</h2>
+        <p class="muted mt-1">Ti mandiamo un link via email: niente password. Usa la stessa email dei tuoi acquisti per ritrovarli.</p>
         <form id="login-form" class="mt-4">
           <label class="lbl" for="email">Email</label>
           <input type="email" id="email" class="fld" placeholder="tua@email.it" required autocomplete="email">
-          <button type="submit" class="mt-5 w-full bg-[var(--accent)] text-black font-extrabold rounded-full py-3 active:scale-95 transition disabled:opacity-50">Inviami il link</button>
+          <button type="submit" class="mt-5 w-full btn-accent font-extrabold rounded-full py-3 active:scale-95 transition disabled:opacity-50">Inviami il link</button>
         </form>
         <p id="login-status" class="text-sm text-zinc-300 mt-3" role="status"></p>
       </div>
     </section>
 
     <section id="account-section" hidden>
-      <p class="text-sm text-zinc-400">Accesso con <span id="account-email" class="text-zinc-200"></span></p>
+      <p class="muted">Accesso con <span id="account-email" class="text-zinc-200"></span></p>
       <p id="purchases-status" class="text-sm text-zinc-300 mt-3" role="status"></p>
       <ul id="songs" class="space-y-2 mt-4"></ul>
-      <p id="no-songs" class="text-zinc-400 text-center py-8" hidden>Non hai ancora acquistato brani con questa email. <a href="/#sostieni" class="text-violet-300 underline underline-offset-2">Scegli un brano</a></p>
+      <p id="no-songs" class="text-zinc-400 text-center py-8" hidden>Non hai ancora acquistato brani con questa email. <a href="/#sostieni" class="link">Scegli un brano</a></p>
       <div id="custom-section" class="mt-8" hidden>
-        <h2 class="text-xl font-bold">Canzoni su misura</h2>
+        <h2 class="title">Canzoni su misura</h2>
         <ul id="custom" class="space-y-2 mt-3"></ul>
       </div>
     </section>

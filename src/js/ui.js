@@ -43,18 +43,18 @@ export function iconButton(icon, label, onClick, className = 'text-zinc-300') {
 }
 
 export function songRow(song, { onPlay, playing = false, buttons = [] }) {
-  const li = el('li', 'flex items-center gap-2 py-2 border-b border-zinc-800');
-  const main = el('button', 'flex items-center gap-3 min-w-0 flex-1 text-left active:scale-95 transition');
+  const li = el('li', 'row');
+  const main = el('button', 'row-main');
   main.type = 'button';
   main.setAttribute('aria-label', `Riproduci ${song.title}`);
   main.addEventListener('click', onPlay);
-  const img = el('img', 'w-11 h-11 rounded-lg bg-zinc-800 shrink-0 object-cover');
+  const img = el('img', 'thumb');
   img.alt = '';
   if (song.cover_path) img.src = coverUrl(song);
   const text = el('span', 'min-w-0');
   text.append(
-    el('span', `block font-bold truncate ${playing ? 'text-[var(--accent)]' : ''}`, song.title),
-    el('span', 'block text-xs text-zinc-400', song.duration_s ? fmt(song.duration_s) : song.artist),
+    el('span', `block font-bold truncate ${playing ? 'accent-text' : ''}`, song.title),
+    el('span', 'block note', song.duration_s ? fmt(song.duration_s) : song.artist),
   );
   main.append(img, text);
   li.append(main, ...buttons);

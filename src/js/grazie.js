@@ -22,7 +22,7 @@ function downloadRow({ title, url }) {
   li.className = 'mt-3';
   const el = document.createElement(url ? 'a' : 'p');
   el.className = url
-    ? 'block text-center bg-[var(--accent)] text-black font-bold rounded-full py-3 px-4 active:scale-95 transition'
+    ? 'block text-center btn-accent btn py-3 px-4'
     : 'text-sm text-zinc-300';
   el.textContent = url ? `Scarica ${title}` : `${title}: file non disponibile, contattaci.`;
   if (url) el.href = url;

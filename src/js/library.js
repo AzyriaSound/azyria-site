@@ -61,12 +61,12 @@ export function paintLikes() {
 // --- Elenco nella pagina ---
 function playlistRow(name, ids, onOpen) {
   const li = el('li');
-  const button = el('button', 'w-full flex items-center gap-3 p-3 rounded-xl bg-[var(--card)] text-left active:scale-95 transition');
+  const button = el('button', 'w-full list-card text-left active:scale-95 transition');
   button.type = 'button';
-  const icon = el('span', 'w-11 h-11 rounded-lg bg-[var(--card2)] shrink-0 flex items-center justify-center text-[var(--accent)]');
+  const icon = el('span', 'w-11 h-11 rounded-lg bg-[var(--card2)] shrink-0 flex items-center justify-center accent-text');
   icon.innerHTML = name === 'Preferiti' ? ICON.heartOn : ICON.play;
   const text = el('span', 'min-w-0');
-  text.append(el('span', 'block font-bold truncate', name), el('span', 'block text-xs text-zinc-400', count(present(ids).length)));
+  text.append(el('span', 'block font-bold truncate', name), el('span', 'block note', count(present(ids).length)));
   button.append(icon, text);
   button.addEventListener('click', onOpen);
   li.append(button);
@@ -150,7 +150,7 @@ export function openAddTo(song) {
 function renderAddTo() {
   $('#addList').replaceChildren(...library.playlists.map((p) => {
     const li = el('li');
-    const label = el('label', 'flex items-center gap-3 py-3 border-b border-zinc-800 cursor-pointer');
+    const label = el('label', 'row row-3 cursor-pointer');
     const box = el('input', 'w-5 h-5 shrink-0 accent-green-500');
     box.type = 'checkbox';
     box.checked = p.songs.includes(menuSong.id);

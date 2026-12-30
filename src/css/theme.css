@@ -1,0 +1,8 @@
+/* theme.css — i colori del sito pubblico. Cambiando questi valori cambia tutto il sito. */
+:root {
+  --bg: #0e0e12;
+  --card: #18181f;
+  --card2: #22222c;
+  --accent: #1ed760;
+  --violet: #8b5cf6;
+}

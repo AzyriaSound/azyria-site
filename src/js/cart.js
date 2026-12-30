@@ -83,14 +83,14 @@ function suggestions() {
 
 function row(item, action, onClick) {
   const li = document.createElement('li');
-  li.className = 'flex items-center gap-3 py-3 border-b border-zinc-800';
+  li.className = 'row row-3';
   const text = document.createElement('div');
   text.className = 'min-w-0 flex-1';
   const name = document.createElement('p');
   name.className = 'font-bold break-words';
   name.textContent = nameOf(item);
   const detail = document.createElement('p');
-  detail.className = 'text-xs text-zinc-400';
+  detail.className = 'note';
   detail.textContent = `${DETAILS[item.kind]} · ${euro(PRICES[item.kind])}`;
   text.append(name, detail);
   const button = document.createElement('button');

@@ -4,7 +4,7 @@
   "description": "",
   "main": "config.js",
   "scripts": {
-    "build": "npx @tailwindcss/cli -i src/css/input.css -o dist/styles.css --minify && node scripts/copy.js && npm run vendor",
+    "build": "npx @tailwindcss/cli -i src/css/input.css -o dist/styles.css --minify && npx @tailwindcss/cli -i src/css/admin.css -o dist/admin.css --minify && node scripts/copy.js && npm run vendor",
     "vendor": "esbuild scripts/vendor/*.js --bundle --minify --format=esm --target=es2022 --legal-comments=eof --outdir=dist/js/vendor"
   },
   "repository": {

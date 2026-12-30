@@ -23,10 +23,10 @@ export function createLyricsView(root, { onSeek } = {}) {
   let active = -1;
   let touchedAt = 0;
 
-  const label = el('label', 'flex items-center justify-between gap-3 mt-4 text-sm text-zinc-400', 'Lingua del testo');
-  const select = el('select', 'bg-[var(--card2)] text-white rounded-lg p-2 min-w-0');
+  const label = el('label', 'flex items-center justify-between gap-3 mt-4 muted', 'Lingua del testo');
+  const select = el('select', 'select min-w-0');
   label.append(select);
-  const note = el('p', 'text-xs text-zinc-400');
+  const note = el('p', 'note');
   note.setAttribute('role', 'status');
   const copy = el('button', 'chip shrink-0 ml-auto active:scale-95', 'Copia testo');
   copy.type = 'button';
