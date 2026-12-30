@@ -9,16 +9,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AzyriaSound/aziria-site.git"
+    "url": "git+https://github.com/ECOTECH-LAB-LTD/slopifytheair.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/AzyriaSound/aziria-site/issues"
+    "url": "https://github.com/ECOTECH-LAB-LTD/slopifytheair/issues"
   },
-  "homepage": "https://github.com/AzyriaSound/aziria-site#readme",
+  "homepage": "https://github.com/ECOTECH-LAB-LTD/slopifytheair#readme",
   "dependencies": {
     "@breezystack/lamejs": "1.2.7",
     "@supabase/supabase-js": "2.121.0",
