@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
       const { currency, unit_amount } = prices.get(priceId(kind))!;
       if (!unit_amount) throw new Error(`Prezzo Stripe senza importo fisso: ${kind}`);
       paid.push({ kind, song_id: songId, amount_cents: unit_amount });
-      const english = body.lang === 'en';
+      const english = !!body.lang && body.lang !== 'it';
       const suffix = isFile(kind) && kind === 'strumentale' && english ? ' (instrumental)' : isFile(kind) ? FILES[kind].suffix : '';
       const name = isFile(kind) ? songOf(songId)!.title + suffix : english ? 'Custom song' : 'Canzone su misura';
       return { quantity: 1, price_data: { currency, unit_amount, product_data: { name } } };

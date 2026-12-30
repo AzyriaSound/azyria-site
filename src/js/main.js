@@ -117,11 +117,13 @@ function setupFilterArrows() {
     const room = row.parentElement.clientWidth;
     const hidden = touchOnly.matches || row.scrollWidth <= room;
     prev.hidden = next.hidden = hidden;
-    prev.disabled = row.scrollLeft < 2;
-    next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 2;
+    // Nelle lingue che si leggono da destra scrollLeft è negativo.
+    const done = Math.abs(row.scrollLeft);
+    prev.disabled = done < 2;
+    next.disabled = done + row.clientWidth > row.scrollWidth - 2;
   };
   const move = (way) => row.scrollBy({
-    left: way * row.clientWidth * 0.8,
+    left: way * (document.dir === 'rtl' ? -1 : 1) * row.clientWidth * 0.8,
     behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
   });
   $('#fPrev').addEventListener('click', () => move(-1));

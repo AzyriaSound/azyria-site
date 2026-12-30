@@ -10,3 +10,5 @@ Questi file non contengono funzionamento. Nelle pagine (`src/*.html`) si possono
 ma i nomi `id="..."`, `data-...` e le classi `play-cover`, `open-modal`, `contact-form`, `play-all` servono al codice.
 
 I testi sono in inglese; l'italiano è in `src/js/lang-it.js`. Bio e privacy hanno le due lingue nella pagina stessa.
+
+Le altre lingue le traduce il codice in `worker/`, una volta sola per ogni versione dei testi; privacy e consenso alla newsletter restano in inglese.

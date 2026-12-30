@@ -27,6 +27,9 @@ const OTHER_LANGUAGES = [
 ].sort((a, b) => a[2].localeCompare(b[2], 'en'))
   .map(([code, name, english]) => [code, name === english ? name : `${name} (${english})`, name, english]);
 
+// Nomi originali, per il menu della lingua: non tutti i browser li conoscono.
+export const NATIVE_NAMES = Object.fromEntries([...FIRST_LANGUAGES, ...OTHER_LANGUAGES.map(([code, , name]) => [code, name])]);
+
 const LANGUAGE_TAGS = new Map([
   ...[...FIRST_LANGUAGES, ...OTHER_LANGUAGES].map(([code, tag]) => [code, tag]),
   ['nap', 'Napoletano'], ['scn', 'Siciliano'], ['sc', 'Sardo'],

@@ -6,6 +6,7 @@ const corsHeaders = {
 };
 
 // Testo mostrato accanto alla casella in index.html (inglese) e in lang-it.js: è la prova del consenso.
+// Nelle lingue tradotte in automatico questa frase resta in inglese.
 // Le pagine aperte prima della versione inglese non indicano la lingua: mostravano l'italiano.
 const CONSENT_TEXT = {
   en: 'I agree to receive Azyria’s newsletter and promotional messages by email. I can unsubscribe at any time.',
@@ -95,7 +96,7 @@ async function subscribe(db: SupabaseClient, body: Record<string, unknown>) {
     email,
     ...(name && { name }),
     consent_marketing: true,
-    consent_text: body.lang === 'en' ? CONSENT_TEXT.en : CONSENT_TEXT.it,
+    consent_text: !body.lang || body.lang === 'it' ? CONSENT_TEXT.it : CONSENT_TEXT.en,
     consent_at: new Date().toISOString(),
     source: 'sito',
   }, { onConflict: 'email' });

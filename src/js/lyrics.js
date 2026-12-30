@@ -65,10 +65,14 @@ export const LANGUAGES = [
   'vi', 'yo', 'zh', 'zh-TW', 'zu',
 ];
 
+// Lingue del sito tradotte in automatico. Restano fuori inglese e italiano, scritti a mano, e i dialetti:
+// nelle prove il traduttore sbagliava parole di uso comune.
+export const AUTOMATIC_LANGUAGES = LANGUAGES.filter((code) => !['en', 'it', 'nap', 'scn', 'sc', 'lmo'].includes(code));
+
 // Alcuni browser non conoscono i nomi di queste lingue.
 const LOCAL_NAMES = {
-  it: { nap: 'Napoletano', scn: 'Siciliano', sc: 'Sardo', lmo: 'Lombardo' },
-  en: { nap: 'Neapolitan', scn: 'Sicilian', sc: 'Sardinian', lmo: 'Lombard' },
+  it: { nap: 'Napoletano', scn: 'Siciliano', sc: 'Sardo', lmo: 'Lombardo', bo: 'Tibetano' },
+  en: { nap: 'Neapolitan', scn: 'Sicilian', sc: 'Sardinian', lmo: 'Lombard', bo: 'Tibetan' },
 };
 
 export function languageName(code, inLanguage = 'it') {
@@ -76,6 +80,7 @@ export function languageName(code, inLanguage = 'it') {
   if (local) return local;
   try {
     const name = new Intl.DisplayNames([inLanguage], { type: 'language' }).of(code);
+    if (name === code) return LOCAL_NAMES.en[code] ?? code;
     return name.charAt(0).toLocaleUpperCase() + name.slice(1);
   } catch {
     return code;

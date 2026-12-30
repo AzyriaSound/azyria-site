@@ -1,30 +1,57 @@
 // i18n.js — la lingua del sito. I testi nel codice e nelle pagine sono in inglese, la lingua principale.
-// Per aggiungerne una: un file lang-xx.js con le stesse voci di lang-it.js e una riga qui sotto.
-import { tagLabel, tagLabels } from './tags.js';
+// L'italiano è scritto a mano in lang-it.js. Le altre lingue le traduce il codice in worker/ una volta sola:
+// la traduzione si scarica quando si sceglie la lingua e resta nel browser, così le pagine si aprono subito.
+import { AUTOMATIC_LANGUAGES, languageName } from './lyrics.js';
+import { SERVER } from './server-texts.js';
+import { NATIVE_NAMES, tagLabel, tagLabels } from './tags.js';
 import { TAGS_EN } from './tags-en.js';
 
-export const SITE_LANGUAGES = { en: 'English', it: 'Italiano' };
-const LOCALES = { en: 'en-GB', it: 'it-IT' };
 const STORE = 'azyria_lang';
+const STORE_TEXTS = 'azyria_lang_texts'; // { lang, texts }
+const RIGHT_TO_LEFT = ['ar', 'fa', 'he', 'ur'];
+const LOCALES = { en: 'en-GB', it: 'it-IT' };
+
+const isAutomatic = (code) => AUTOMATIC_LANGUAGES.includes(code);
+
+function savedTexts(code) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_TEXTS));
+    return saved?.lang === code && saved.texts ? saved.texts : null;
+  } catch {
+    return null;
+  }
+}
+
+async function downloadTexts(code) {
+  const res = await fetch(`/lingua/${code}/ui`);
+  if (!res.ok) throw new Error(`Traduzione non disponibile (${res.status})`);
+  const { texts } = await res.json();
+  localStorage.setItem(STORE_TEXTS, JSON.stringify({ lang: code, texts }));
+}
 
 function savedLanguage() {
   try {
     const code = localStorage.getItem(STORE);
-    return Object.hasOwn(SITE_LANGUAGES, code) ? code : 'en';
+    return code === 'it' || (isAutomatic(code) && savedTexts(code)) ? code : 'en';
   } catch {
     return 'en';
   }
 }
 
 export const lang = savedLanguage();
-export const locale = LOCALES[lang];
+export const automatic = isAutomatic(lang);
+export const locale = LOCALES[lang] ?? lang;
 
 let texts = {};
-if (lang !== 'en') {
+if (automatic) {
+  texts = savedTexts(lang);
+  // Se i testi del sito sono cambiati, la versione nuova vale dalla pagina successiva.
+  downloadTexts(lang).catch((err) => console.warn('Traduzione non aggiornata:', err));
+} else if (lang === 'it') {
   try {
-    texts = (await import(`./lang-${lang}.js`)).default;
+    texts = (await import('./lang-it.js')).default;
   } catch (err) {
-    console.warn('Lingua non disponibile, resta l’inglese:', err);
+    console.warn('Italiano non disponibile, resta l’inglese:', err);
   }
 }
 
@@ -33,29 +60,17 @@ export const t = (text, values = {}) =>
   (texts[text] ?? text).replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
 
 // I tag nel database sono in italiano: qui cambia solo il nome mostrato.
-export const tagName = (tag) => lang === 'it' ? tagLabel(tag) : TAGS_EN[tagLabel(tag)] ?? tagLabel(tag);
+export const tagName = (tag) => lang === 'it' ? tagLabel(tag) : t(TAGS_EN[tagLabel(tag)] ?? tagLabel(tag));
 export const tagNames = (tags) => [...new Set(tagLabels(tags).map(tagName))];
 
 // Le risposte del server sono in italiano: nelle altre lingue si mostra la versione conosciuta o quella generica.
-const SERVER = {
-  'Email non valida': 'This email address doesn’t look right.',
-  'Telefono non valido': 'This phone number doesn’t look right.',
-  'Telefono: scrivi il numero senza prefisso, che si sceglie dal menu': 'Enter the phone number without the country code, which you pick from the menu.',
-  'Data non valida': 'This date isn’t valid.',
-  'Questo tipo di evento non è più disponibile: ricarica la pagina e scegline un altro': 'This type of event is no longer available. Reload the page and pick another one.',
-  'Hai già inviato più richieste, riprova più tardi': 'You’ve already sent several requests. Try again later.',
-  'Troppe iscrizioni in questo momento, riprova più tardi': 'Too many sign-ups right now. Try again later.',
-  'Verifica anti-spam non riuscita, riprova': 'The anti-spam check failed. Try again.',
-  'Ordine non trovato': 'We can’t find this order.',
-  'File non disponibile': 'This file isn’t available.',
-  'Accedi per vedere i tuoi acquisti': 'Sign in to see your purchases.',
-};
 export const serverText = (message, fallback) =>
   lang === 'it' ? message || fallback : SERVER[message] ? t(SERVER[message]) : fallback;
 
 // Traduce testi e attributi già presenti nella pagina.
 function translatePage() {
   document.documentElement.lang = lang;
+  if (RIGHT_TO_LEFT.includes(lang)) document.documentElement.dir = 'rtl';
   if (lang === 'en') return;
   document.title = t(document.title);
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -69,19 +84,58 @@ function translatePage() {
   }
 }
 
+// Ogni lingua con il suo nome: Deutsch, Español... Le due scritte a mano stanno in cima.
+function menuOptions() {
+  const nameOf = (code) => NATIVE_NAMES[code] ?? languageName(code, code);
+  const others = AUTOMATIC_LANGUAGES.map((code) => ({ code, name: nameOf(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return [{ code: 'en', name: 'English' }, { code: 'it', name: 'Italiano' }, ...others];
+}
+
 function setupMenu() {
   document.querySelectorAll('[data-language]').forEach((select) => {
-    select.replaceChildren(...Object.entries(SITE_LANGUAGES).map(([code, name]) => new Option(name, code)));
+    select.replaceChildren(...menuOptions().map(({ code, name }) => new Option(name, code)));
     select.value = lang;
-    select.addEventListener('change', () => {
-      try { localStorage.setItem(STORE, select.value); } catch { return; }
-      location.reload();
+    select.addEventListener('change', async () => {
+      const code = select.value;
+      try {
+        if (isAutomatic(code)) {
+          // La prima volta che qualcuno sceglie una lingua la traduzione può richiedere qualche secondo.
+          select.disabled = true;
+          select.selectedOptions[0].textContent += ' …';
+          await downloadTexts(code);
+        }
+        localStorage.setItem(STORE, code);
+        location.reload();
+      } catch (err) {
+        console.warn(err);
+        select.disabled = false;
+        select.replaceChildren(...menuOptions().map((option) => new Option(option.name, option.code)));
+        select.value = lang;
+        alertBox(select, t('This language isn’t available right now. Try again shortly.'));
+      }
     });
   });
+}
+
+function alertBox(select, message) {
+  select.parentElement.querySelector('[role=status]')?.remove();
+  const note = document.createElement('span');
+  note.setAttribute('role', 'status');
+  note.className = 'language-note';
+  note.textContent = message;
+  select.after(note);
+  setTimeout(() => note.remove(), 5000);
 }
 
 // Il backoffice usa alcune funzioni comuni ma resta in italiano: non ha il menu della lingua.
 if (document.querySelector('[data-language]')) {
   translatePage();
   setupMenu();
+  if (automatic) {
+    const note = document.createElement('p');
+    note.className = 'note text-center py-3';
+    note.textContent = t('Automatic translation');
+    document.body.append(note);
+  }
 }

@@ -224,4 +224,5 @@ export default {
   "Site": "Sito",
   "€1": "1 €",
   "€5": "5 €",
+  "This language isn’t available right now. Try again shortly.": "Questa lingua non è disponibile ora, riprova tra poco.",
 };
