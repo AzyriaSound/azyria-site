@@ -166,12 +166,13 @@
   </section>
 </main>
 
-<!-- Più brani insieme (js/bulk.js e js/bulk-publish.js) -->
+<!-- Più brani insieme (js/bulk.js e gli altri js/bulk-*.js) -->
 <div id="bulkBar" hidden class="bulk-bar">
   <p id="bulkN" role="status" class="font-bold grow whitespace-nowrap basis-[calc(100%-4rem)] sm:basis-0"></p>
   <button type="button" id="bulkClear" class="chip sm:order-last" aria-label="Deseleziona tutti i brani">×</button>
-  <button type="button" id="bulkOpen" class="bg-white text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition">Modifica i tag</button>
-  <button type="button" id="bulkPublish" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition"></button>
+  <button type="button" id="bulkOpen" class="bg-white text-black font-bold rounded-full px-3 sm:px-4 py-2 text-sm active:scale-95 transition">Modifica i tag</button>
+  <button type="button" id="bulkDown" class="bg-white text-black font-bold rounded-full px-3 sm:px-4 py-2 text-sm active:scale-95 transition">Scarica</button>
+  <button type="button" id="bulkPublish" class="bg-[var(--accent)] text-black font-bold rounded-full px-3 sm:px-4 py-2 text-sm active:scale-95 transition"></button>
 </div>
 <dialog id="byTag" aria-labelledby="btTitle" class="m-auto w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
   <h3 id="btTitle" class="text-xl font-extrabold"></h3>
@@ -187,6 +188,15 @@
       <button type="button" id="btCancel" class="chip">Annulla</button>
       <button type="button" id="btApply" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition disabled:opacity-50"></button>
     </div>
+  </div>
+</dialog>
+<dialog id="down" aria-labelledby="dwTitle" class="m-auto w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
+  <h3 id="dwTitle" class="text-xl font-extrabold"></h3>
+  <div id="dwKinds" class="mt-3" role="group" aria-label="File da scaricare"></div>
+  <p class="text-xs text-zinc-400 mt-2">Ricevi un unico file ZIP. Gli MP3 hanno già dentro titolo, tag, testi e copertina. Lascia aperta la pagina finché lo ZIP non è pronto.</p>
+  <div class="flex flex-wrap justify-end gap-2 mt-4">
+    <button type="button" id="dwCancel" class="chip">Annulla</button>
+    <button type="button" id="dwApply" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition disabled:opacity-50">Scarica</button>
   </div>
 </dialog>
 <dialog id="pub" aria-labelledby="pbTitle" class="m-auto w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">

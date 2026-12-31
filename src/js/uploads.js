@@ -76,7 +76,7 @@ function tools(job) {
 }
 
 // --- Coda: un brano alla volta ---
-// kind: 'upload' oppure 'tag' e 'publish', che lavorano su un brano già nel backoffice. Vedi KINDS.
+// kind: 'upload' oppure 'tag', 'publish' e 'download', che lavorano su brani già nel backoffice. Vedi KINDS.
 export function addUpload(name, run, { onEnd, kind = 'upload' } = {}) {
   const job = { name, run, onEnd, kind, state: 'waiting', text: 'In attesa', progress: 0, control: new AbortController() };
   if (!uploading()) clearEnded();
@@ -168,6 +168,11 @@ const KINDS = {
     title: 'Pubblicazione', ended: 'terminata', cancel: 'Annulla la pubblicazione', whole: true,
     ask: 'la pubblicazione', note: 'I brani già pubblicati restano sul sito, e quello in corso può finire. Gli altri restano nel Limbo.',
     done: 'Pubblicazione annullata.',
+  },
+  download: {
+    title: 'Download', ended: 'terminato', cancel: 'Annulla il download',
+    ask: 'il download', note: 'Lo ZIP non verrà salvato: per averlo dovrai ricominciare.',
+    done: 'Download annullato.',
   },
 };
 const MIXED = { title: 'Operazioni', ended: 'terminate', cancel: 'Annulla tutto', ask: 'le operazioni', note: 'Ciò che è già finito resta così, e il brano in corso può finire.', done: 'Operazioni annullate.' };

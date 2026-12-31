@@ -13,6 +13,7 @@ import { closeSongCard, openSongCard, setupSongCard } from './song-card.js';
 import { driveReady, driveRequest, loadDrive, pickFromDrive } from './drive.js';
 import { encodeMp3 } from './encoder.js';
 import { ask } from './ask.js';
+import { setupBulkDownload } from './bulk-download.js';
 import { publishOrderChanged, setupBulkPublish } from './bulk-publish.js';
 import { bulkChanged, paintPicks, setupBulk, updating } from './bulk.js';
 import { addUpload, cancelUploads, noteUpload, uploading } from './uploads.js';
@@ -1109,6 +1110,17 @@ setupBulkPublish({
     if (problem) throw new Error(problem);
     await publishSong(song, say, publishedAt);
     return true;
+  },
+});
+
+setupBulkDownload({
+  files: songFiles,
+  name: fileName,
+  save: saveFile,
+  async fresh(id) {
+    const { data, error } = await supabase.from('songs').select('*').eq('id', id).maybeSingle();
+    if (error) throw error;
+    return data;
   },
 });
 
