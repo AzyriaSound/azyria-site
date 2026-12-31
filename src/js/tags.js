@@ -19,7 +19,7 @@ const OTHER_LANGUAGES = [
   ['hr', 'Hrvatski', 'Croatian'], ['hu', 'Magyar', 'Hungarian'], ['sq', 'Shqip', 'Albanian'], ['et', 'Eesti', 'Estonian'],
   ['lv', 'Latviešu', 'Latvian'], ['lt', 'Lietuvių', 'Lithuanian'], ['mt', 'Malti', 'Maltese'], ['tr', 'Türkçe', 'Turkish'],
   ['vi', 'Tiếng Việt', 'Vietnamese'], ['id', 'Bahasa Indonesia', 'Indonesian'], ['fil', 'Filipino', 'Filipino'],
-  ['sw', 'Kiswahili', 'Swahili'], ['yo', 'Yorùbá', 'Yoruba'], ['zu', 'isiZulu', 'Zulu'], ['qu', 'Runasimi', 'Quechua'],
+  ['mi', 'Te reo Māori', 'Māori'], ['sw', 'Kiswahili', 'Swahili'], ['yo', 'Yorùbá', 'Yoruba'], ['zu', 'isiZulu', 'Zulu'], ['qu', 'Runasimi', 'Quechua'],
   ['la', 'Latina', 'Latin'], ['eo', 'Esperanto', 'Esperanto'], ['el', 'Ελληνικά', 'Greek'], ['ru', 'Русский', 'Russian'],
   ['uk', 'Українська', 'Ukrainian'], ['bg', 'Български', 'Bulgarian'], ['sr', 'Српски', 'Serbian'], ['ar', 'العربية', 'Arabic'],
   ['he', 'עברית', 'Hebrew'], ['fa', 'فارسی', 'Persian'], ['hi', 'हिन्दी', 'Hindi'], ['bn', 'বাংলা', 'Bengali'],

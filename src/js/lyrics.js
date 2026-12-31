@@ -175,14 +175,15 @@ export const toLrc = (lines) => lines.map(({ time, text, gap }) => (gap ? '' : `
 export const LANGUAGES = [
   'it', 'en', 'es', 'fr', 'de', 'pt', 'nap', 'scn', 'sc', 'lmo', 'la', 'af', 'am', 'ar', 'az', 'be', 'bg', 'bn', 'bo', 'bs', 'ca',
   'cs', 'cy', 'da', 'el', 'eo', 'et', 'eu', 'fa', 'fi', 'fil', 'ga', 'gl', 'gu', 'he', 'hi', 'hr', 'hu', 'hy', 'id',
-  'is', 'ja', 'ka', 'kk', 'km', 'kn', 'ko', 'lt', 'lv', 'mk', 'ml', 'mn', 'mr', 'ms', 'mt', 'my', 'ne', 'nl', 'no',
+  'is', 'ja', 'ka', 'kk', 'km', 'kn', 'ko', 'lt', 'lv', 'mi', 'mk', 'ml', 'mn', 'mr', 'ms', 'mt', 'my', 'ne', 'nl', 'no',
   'pa', 'pl', 'qu', 'ro', 'ru', 'sa', 'si', 'sk', 'sl', 'sq', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'uz',
   'vi', 'yo', 'zh', 'zh-TW', 'zu',
 ];
 
 // Lingue del sito tradotte in automatico. Restano fuori inglese e italiano, scritti a mano, e i dialetti:
-// nelle prove il traduttore sbagliava parole di uso comune.
-export const AUTOMATIC_LANGUAGES = LANGUAGES.filter((code) => !['en', 'it', 'nap', 'scn', 'sc', 'lmo'].includes(code));
+// nelle prove il traduttore sbagliava parole di uso comune. Il māori c'è per i testi dei brani, ma la sua
+// traduzione automatica non è stata provata.
+export const AUTOMATIC_LANGUAGES = LANGUAGES.filter((code) => !['en', 'it', 'nap', 'scn', 'sc', 'lmo', 'mi'].includes(code));
 
 // Alcuni browser non conoscono i nomi di queste lingue.
 const LOCAL_NAMES = {

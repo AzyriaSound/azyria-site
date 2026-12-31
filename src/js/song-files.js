@@ -9,7 +9,7 @@ const ISO3 = {
   cy: 'cym', da: 'dan', de: 'deu', el: 'ell', en: 'eng', eo: 'epo', es: 'spa', et: 'est', eu: 'eus', fa: 'fas',
   fi: 'fin', fr: 'fra', ga: 'gle', gl: 'glg', gu: 'guj', he: 'heb', hi: 'hin', hr: 'hrv', hu: 'hun', hy: 'hye',
   id: 'ind', is: 'isl', it: 'ita', ja: 'jpn', ka: 'kat', kk: 'kaz', km: 'khm', kn: 'kan', ko: 'kor', la: 'lat',
-  lt: 'lit', lv: 'lav', mk: 'mkd', ml: 'mal', mn: 'mon', mr: 'mar', ms: 'msa', mt: 'mlt', my: 'mya', ne: 'nep',
+  lt: 'lit', lv: 'lav', mi: 'mri', mk: 'mkd', ml: 'mal', mn: 'mon', mr: 'mar', ms: 'msa', mt: 'mlt', my: 'mya', ne: 'nep',
   nl: 'nld', no: 'nor', pa: 'pan', pl: 'pol', pt: 'por', qu: 'que', ro: 'ron', ru: 'rus', sa: 'san', sc: 'srd', si: 'sin',
   sk: 'slk', sl: 'slv', sq: 'sqi', sr: 'srp', sv: 'swe', sw: 'swa', ta: 'tam', te: 'tel', th: 'tha', tr: 'tur',
   uk: 'ukr', ur: 'urd', uz: 'uzb', vi: 'vie', yo: 'yor', zh: 'zho', zu: 'zul', 'zh-TW': 'zho',
@@ -17,7 +17,7 @@ const ISO3 = {
 // Al ritorno valgono anche i vecchi codici di alcune lingue.
 const ISO2 = {
   ...Object.fromEntries(Object.entries(ISO3).map(([two, three]) => [three, two])), zho: 'zh', chi: 'zh', alb: 'sq', arm: 'hy', baq: 'eu',
-  bur: 'my', cze: 'cs', dut: 'nl', fre: 'fr', geo: 'ka', ger: 'de', gre: 'el', ice: 'is', mac: 'mk', may: 'ms', per: 'fa', rum: 'ro', slo: 'sk', tib: 'bo', wel: 'cy',
+  bur: 'my', cze: 'cs', dut: 'nl', fre: 'fr', geo: 'ka', ger: 'de', gre: 'el', ice: 'is', mac: 'mk', mao: 'mi', may: 'ms', per: 'fa', rum: 'ro', slo: 'sk', tib: 'bo', wel: 'cy',
 };
 
 function readLanguage(value) {
