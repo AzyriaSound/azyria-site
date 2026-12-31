@@ -1,0 +1,210 @@
+// bulk.js — selezione di più brani nel backoffice e modifica dei loro tag tutti insieme
+import { languageOptions } from './lyrics.js';
+import { allTags, categoryOf, CATEGORIES, cleanTags, isFixed, mainTag, OTHER, songTags, sortTags, tagLabel } from './tags.js';
+import { $, el, toast } from './ui.js';
+import { addUpload, noteUpload } from './uploads.js';
+
+const dialog = $('#bulk');
+const bar = $('#bulkBar');
+const picked = new Set(); // id dei brani scelti
+const pending = new Set(); // id dei brani in coda: finché non hanno finito non si modificano da altre parti
+let app; // { songs, drafts, busy, save, reload }: vedi setupBulk
+let plan; // { add, remove }: i tag scelti nella finestra
+
+export const updatingTags = (id) => (id ? pending.has(id) : pending.size > 0);
+export const bulkChanged = () => dialog.open && (plan.add.length > 0 || plan.remove.length > 0 || !!$('#bLang').value || !!$('#bNew').value.trim());
+
+const hasOwnTags = (song) => (song.tags ?? []).some((tag) => tag !== mainTag(song));
+const chosen = () => app.songs().filter(({ id }) => picked.has(id));
+const count = (n) => (n === 1 ? '1 brano' : `${n} brani`);
+
+// --- Selezione ---
+// Dopo ogni ridisegno degli elenchi: un brano che non c'è più non resta selezionato.
+export function paintPicks() {
+  const ids = new Set(app.songs().map(({ id }) => id));
+  for (const id of picked) if (!ids.has(id)) picked.delete(id);
+  for (const box of document.querySelectorAll('.pick')) box.checked = picked.has(box.dataset.id);
+  for (const button of document.querySelectorAll('[data-pick]')) {
+    const list = pickList(button);
+    const all = list.length > 0 && list.every(({ id }) => picked.has(id));
+    button.disabled = !list.length;
+    button.setAttribute('aria-pressed', all);
+    button.textContent = `${button.dataset.pick === 'untagged' ? 'Senza tag' : 'Tutti'} (${list.length})`;
+  }
+  bar.hidden = !picked.size;
+  $('#bulkN').textContent = picked.size === 1 ? '1 selezionato' : `${picked.size} selezionati`;
+}
+
+const pickList = ({ dataset }) => app.songs().filter((song) =>
+  song.status === dataset.list && (dataset.pick === 'all' || !hasOwnTags(song)));
+
+// --- Finestra ---
+function chip(tag, text, mode) {
+  const button = el('button', 'chip', text);
+  button.type = 'button';
+  button.dataset.tag = tag;
+  button.dataset.mode = mode;
+  return button;
+}
+
+function openBulk() {
+  const list = chosen();
+  if (!list.length) return;
+  if (app.busy()) {
+    toast('Aspetta che finisca il salvataggio in corso.');
+    return;
+  }
+  plan = { add: [], remove: [] };
+  $('#bTitle').textContent = `Tag di ${count(list.length)}`;
+  $('#bSongs').textContent = list.map(({ title }) => title).join(', ');
+  $('#bLang').value = '';
+  $('#bNew').value = '';
+
+  // Lingua e "Strumentale" seguono i dati del brano: non sono pulsanti.
+  const others = allTags(app.songs()).filter((tag) => categoryOf(tag) === OTHER);
+  $('#bAdd').replaceChildren(...[...CATEGORIES, { name: OTHER, tags: others }].flatMap(({ name, tags }) => {
+    const free = tags.filter((tag) => !isFixed(tag) || categoryOf(tag) === 'Dialetto');
+    if (!free.length) return [];
+    const box = el('details', 'rounded-xl border border-zinc-700 mt-2');
+    const chips = el('div', 'flex flex-wrap gap-2 px-3 pt-1 pb-3');
+    chips.append(...free.map((tag) => chip(tag, tagLabel(tag), 'add')));
+    box.append(el('summary', 'cursor-pointer text-sm font-bold p-3', name), chips);
+    return [box];
+  }));
+
+  // Si può togliere solo ciò che i brani scelti hanno, tranne il tag che segue la lingua.
+  const counts = new Map();
+  for (const song of list) {
+    for (const tag of song.tags ?? []) if (tag !== mainTag(song)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  const present = sortTags(counts.keys(), { ownGenres: false });
+  $('#bRemove').replaceChildren(...present.map((tag) => chip(tag, `${tagLabel(tag)} · ${counts.get(tag)}`, 'remove')));
+  $('#bNone').hidden = present.length > 0;
+  setMode('add');
+  paintPlan();
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+function setMode(mode) {
+  for (const button of dialog.querySelectorAll('[data-pane]')) button.setAttribute('aria-pressed', button.dataset.pane === mode);
+  $('#bAddPane').hidden = mode !== 'add';
+  $('#bRemovePane').hidden = mode !== 'remove';
+}
+
+// Un tag scritto a mano vale come uno scelto con i pulsanti.
+function written() {
+  const tags = cleanTags($('#bNew').value, allTags(app.songs()));
+  return { tags: tags.filter((tag) => !isFixed(tag) || categoryOf(tag) === 'Dialetto'), fixed: tags.filter((tag) => isFixed(tag) && categoryOf(tag) !== 'Dialetto') };
+}
+
+const request = () => ({
+  add: [...new Set([...plan.add, ...written().tags])],
+  remove: plan.remove,
+  language: $('#bLang').value,
+});
+
+// I dati nuovi di un brano. Un brano strumentale non prende né la lingua né un dialetto.
+function change(song, { add, remove, language }) {
+  const next = { ...song };
+  if (language && !song.is_instrumental) next.language = language;
+  const tags = (song.tags ?? []).filter((tag) => !remove.includes(tag) && !(next.language !== song.language && tag === mainTag(song)));
+  return { language: next.language, tags: songTags({ ...next, tags: [...tags, ...add] }, allTags(app.songs())) };
+}
+
+const differs = (song, values) =>
+  values.language !== song.language || JSON.stringify(values.tags) !== JSON.stringify(songTags(song, allTags(app.songs())));
+
+// Una bozza può avere tag suoi: senza aggiornarla, pubblicandola tornerebbero quelli di prima.
+const withDraft = (song) => ({ ...song, ...app.drafts().get(song.id)?.changes });
+const affected = (wanted) => chosen().filter((song) =>
+  differs(song, change(song, wanted)) || differs(withDraft(song), change(withDraft(song), wanted)));
+
+function paintPlan() {
+  const wanted = request();
+  for (const button of dialog.querySelectorAll('[data-tag]')) {
+    button.setAttribute('aria-pressed', plan[button.dataset.mode].includes(button.dataset.tag));
+  }
+  const list = affected(wanted);
+  const { fixed } = written();
+  const relabel = wanted.language ? chosen().filter((s) => !s.is_instrumental && s.language && s.language !== wanted.language).length : 0;
+  const silent = chosen().filter((s) => s.is_instrumental).length;
+  const voice = wanted.language || wanted.add.some((tag) => categoryOf(tag) === 'Dialetto');
+  const names = (tags) => tags.map(tagLabel).join(', ');
+  $('#bSummary').replaceChildren(...[
+    wanted.language && `Lingua: ${$('#bLang').selectedOptions[0].text}.`,
+    wanted.add.length && `Da aggiungere: ${names(wanted.add)}.`,
+    wanted.remove.length && `Da togliere: ${names(wanted.remove)}.`,
+    relabel && `Attenzione: ${count(relabel)} con un’altra lingua, che verrà cambiata.`,
+    voice && silent && `Lingua e dialetto non si aggiungono ai brani strumentali (${silent}).`,
+    fixed.length && `${names(fixed)}: la lingua si sceglie dal menu, "Strumentale" dalla scheda del brano.`,
+    bulkChanged() && !list.length && 'I brani scelti sono già così.',
+  ].filter(Boolean).map((text) => el('p', 'mt-1', text)));
+  $('#bApply').disabled = !list.length || fixed.length > 0;
+  $('#bApply').textContent = list.length ? `Applica a ${count(list.length)}` : 'Applica';
+}
+
+// Ogni brano è un'operazione della coda: la pagina resta usabile e la finestra mostra a che punto è.
+function apply() {
+  const wanted = request();
+  const list = affected(wanted);
+  const skipped = picked.size - list.length;
+  for (const { id, title } of list) {
+    pending.add(id);
+    addUpload(title, async (job) => {
+      await job.step('Aggiornamento dei tag', 0);
+      pending.add(id); // anche quando si riprova
+      await app.save(id, (song) => change(song, wanted), (text) => job.say(text, 0.5));
+      return 'Tag aggiornati';
+    }, {
+      kind: 'tag',
+      onEnd: async () => {
+        pending.delete(id);
+        if (!pending.size) await app.reload();
+      },
+    });
+  }
+  if (skipped) noteUpload(`${count(skipped)} già a posto.`);
+  picked.clear();
+  dialog.close();
+  paintPicks();
+}
+
+// songs() e drafts(): i dati attuali. busy(): un altro salvataggio è in corso.
+// save(id, change, say): applica le modifiche a brano, MP3 e bozza. reload(): rilegge gli elenchi.
+export function setupBulk(options) {
+  app = options;
+  $('#bLang').append(new Option('Non cambiare', ''), ...languageOptions().map(({ code, name }) => new Option(name, code)));
+
+  document.addEventListener('change', ({ target }) => {
+    if (!target.matches('.pick')) return;
+    picked[target.checked ? 'add' : 'delete'](target.dataset.id);
+    paintPicks();
+  });
+  for (const button of document.querySelectorAll('[data-pick]')) {
+    button.addEventListener('click', () => {
+      const list = pickList(button);
+      const all = list.every(({ id }) => picked.has(id));
+      for (const { id } of list) picked[all ? 'delete' : 'add'](id);
+      paintPicks();
+    });
+  }
+  $('#bulkOpen').addEventListener('click', openBulk);
+  $('#bulkClear').addEventListener('click', () => { picked.clear(); paintPicks(); });
+
+  dialog.addEventListener('click', ({ target }) => {
+    const pane = target.closest('[data-pane]')?.dataset.pane;
+    if (pane) setMode(pane);
+    const button = target.closest('[data-tag]');
+    if (!button) return;
+    const { tag, mode } = button.dataset;
+    const other = mode === 'add' ? 'remove' : 'add';
+    plan[other] = plan[other].filter((t) => t !== tag);
+    plan[mode] = plan[mode].includes(tag) ? plan[mode].filter((t) => t !== tag) : [...plan[mode], tag];
+    paintPlan();
+  });
+  $('#bNew').addEventListener('input', paintPlan);
+  $('#bLang').addEventListener('change', paintPlan);
+  $('#bCancel').addEventListener('click', () => dialog.close());
+  $('#bApply').addEventListener('click', apply);
+}

@@ -163,3 +163,8 @@ input[type=range]::-moz-range-thumb {
 .upload-bar::-webkit-progress-bar { background: var(--card2); }
 .upload-bar::-webkit-progress-value { background: var(--accent); }
 .upload-bar::-moz-progress-bar { background: var(--accent); }
+
+/* --- Selezione di più brani --- */
+.pick { flex-shrink: 0; width: 1.35rem; height: 1.35rem; accent-color: var(--accent); cursor: pointer; }
+.bulk-bar { position: fixed; top: calc(.5rem + env(safe-area-inset-top)); left: 50%; translate: -50% 0; z-index: 34; width: min(40rem, calc(100vw - 1rem)); display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .75rem 1rem; background: var(--card); border: 2px solid var(--accent); border-radius: 1rem; box-shadow: 0 8px 30px #000a; }
+.bulk-bar[hidden] { display: none; }

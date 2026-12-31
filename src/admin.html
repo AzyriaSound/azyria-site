@@ -79,10 +79,15 @@
 
       <p id="upload-status" role="status" class="text-sm text-zinc-400 mt-3"></p>
 
-      <label class="flex items-center justify-end gap-2 mt-3 text-sm text-zinc-400">Ordina <select class="song-sort fld" style="width:auto;margin-top:0">
+      <div class="flex flex-wrap items-center gap-2 mt-3 text-sm text-zinc-400">
+        <span id="pick-limbo">Seleziona</span>
+        <button type="button" class="chip disabled:opacity-50" data-pick="all" data-list="limbo" aria-describedby="pick-limbo"></button>
+        <button type="button" class="chip disabled:opacity-50" data-pick="untagged" data-list="limbo" aria-describedby="pick-limbo"></button>
+        <label class="flex items-center gap-2 ml-auto">Ordina <select class="song-sort fld" style="width:auto;margin-top:0">
         <option value="newest" selected>Dal più recente</option><option value="oldest">Dal meno recente</option>
         <option value="az">Dalla A alla Z</option><option value="za">Dalla Z alla A</option>
       </select></label>
+      </div>
       <ul id="limbo" class="space-y-2 mt-3"></ul>
       <p id="limboEmpty" class="hidden text-zinc-500 text-center py-6">Il Limbo è vuoto.</p>
 
@@ -98,10 +103,15 @@
     <section class="mt-10" aria-labelledby="h-pub">
       <h2 id="h-pub" class="text-xl font-bold">Brani pubblicati <span id="publishedN" class="tag"></span></h2>
       <p class="text-sm text-zinc-400 mt-1">Le modifiche si vedono subito sul sito e aggiornano anche l’MP3 in vendita.</p>
-      <label class="flex items-center justify-end gap-2 mt-3 text-sm text-zinc-400">Ordina <select class="song-sort fld" style="width:auto;margin-top:0">
+      <div class="flex flex-wrap items-center gap-2 mt-3 text-sm text-zinc-400">
+        <span id="pick-published">Seleziona</span>
+        <button type="button" class="chip disabled:opacity-50" data-pick="all" data-list="published" aria-describedby="pick-published"></button>
+        <button type="button" class="chip disabled:opacity-50" data-pick="untagged" data-list="published" aria-describedby="pick-published"></button>
+        <label class="flex items-center gap-2 ml-auto">Ordina <select class="song-sort fld" style="width:auto;margin-top:0">
         <option value="newest" selected>Dal più recente</option><option value="oldest">Dal meno recente</option>
         <option value="az">Dalla A alla Z</option><option value="za">Dalla Z alla A</option>
       </select></label>
+      </div>
       <ul id="published" class="space-y-2 mt-3"></ul>
     </section>
 
@@ -153,6 +163,41 @@
     </section>
   </section>
 </main>
+
+<!-- Più brani insieme (js/bulk.js) -->
+<div id="bulkBar" hidden class="bulk-bar">
+  <p id="bulkN" role="status" class="font-bold grow whitespace-nowrap"></p>
+  <button type="button" id="bulkOpen" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition">Modifica i tag</button>
+  <button type="button" id="bulkClear" class="chip" aria-label="Deseleziona tutti i brani">×</button>
+</div>
+<dialog id="bulk" aria-labelledby="bTitle" class="m-auto w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
+  <h3 id="bTitle" class="text-xl font-extrabold"></h3>
+  <p id="bSongs" class="text-xs text-zinc-400 mt-1 max-h-16 overflow-y-auto break-words"></p>
+  <label class="lbl" for="bLang">Lingua del testo</label>
+  <select id="bLang" class="fld"></select>
+  <p class="text-xs text-zinc-400 mt-1">Il tag della lingua la segue da solo.</p>
+  <div class="flex gap-2 mt-4">
+    <button type="button" class="chip" data-pane="add">Aggiungi tag</button>
+    <button type="button" class="chip" data-pane="remove">Togli tag</button>
+  </div>
+  <div id="bAddPane">
+    <div id="bAdd"></div>
+    <label class="lbl" for="bNew">Oppure scrivili, separati da virgole</label>
+    <input id="bNew" class="fld" autocomplete="off">
+  </div>
+  <div id="bRemovePane">
+    <p class="text-xs text-zinc-400 mt-3">I tag dei brani scelti, con il numero di brani che li hanno.</p>
+    <div id="bRemove" class="flex flex-wrap gap-2 mt-2"></div>
+    <p id="bNone" class="text-sm text-zinc-400 mt-2">Nessun tag da togliere.</p>
+  </div>
+  <div class="sticky -bottom-5 -mx-5 -mb-5 mt-4 p-5 bg-[var(--card)] border-t border-zinc-700">
+    <div id="bSummary" role="status" class="text-sm text-zinc-300 max-h-32 overflow-y-auto"></div>
+    <div class="flex flex-wrap justify-end gap-2 mt-3">
+      <button type="button" id="bCancel" class="chip">Annulla</button>
+      <button type="button" id="bApply" class="bg-white text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition disabled:opacity-50"></button>
+    </div>
+  </div>
+</dialog>
 
 <!-- Scheda di modifica del brano -->
 <div id="wiz" class="hidden fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center">

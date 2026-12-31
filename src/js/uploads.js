@@ -56,6 +56,8 @@ function tools(job) {
       await check();
       show(text, progress);
     },
+    // Solo il testo, senza fermarsi: per i passaggi che non si possono interrompere.
+    say: show,
     // options è una funzione, così dopo una pausa lunga l'accesso si rinnova. Un trasferimento in pausa riparte da capo.
     async send(options, text, from, to) {
       for (;;) {
@@ -74,8 +76,9 @@ function tools(job) {
 }
 
 // --- Coda: un brano alla volta ---
-export function addUpload(name, run, { onEnd } = {}) {
-  const job = { name, run, onEnd, state: 'waiting', text: 'In attesa', progress: 0, control: new AbortController() };
+// kind 'tag': aggiorna un brano già sul sito, e una volta iniziato si porta a termine.
+export function addUpload(name, run, { onEnd, kind } = {}) {
+  const job = { name, run, onEnd, kind, state: 'waiting', text: 'In attesa', progress: 0, control: new AbortController() };
   if (!uploading()) clearEnded();
   job.row = jobRow(job);
   jobs.push(job);
@@ -153,9 +156,24 @@ export function cancelUploads() {
   for (const job of open()) cancelJob(job);
 }
 
+const isTag = (job) => job.kind === 'tag';
+
 // Mentre si decide, i caricamenti vanno avanti.
 function askCancel(asked) {
   const one = asked.length === 1 && asked[0];
+  if (asked.every(isTag)) {
+    ask({
+      title: one ? `Annullare la modifica dei tag di "${one.name}"?` : `Annullare la modifica dei tag di ${asked.length} brani?`,
+      text: 'I brani già aggiornati restano così, e quello in corso può finire. Gli altri tengono i tag di prima.',
+      button: 'Annulla la modifica',
+      cancel: 'Continua',
+      run: () => {
+        asked.forEach(cancelJob);
+        return 'Modifica dei tag annullata.';
+      },
+    });
+    return;
+  }
   ask({
     title: one ? `Annullare il caricamento di "${one.name}"?` : `Annullare il caricamento di ${asked.length} brani?`,
     text: one
@@ -197,7 +215,7 @@ function paint(job) {
   const [line, text, bar] = job.row.children;
   const action = line.lastElementChild;
   const failed = job.state === 'failed';
-  action.hidden = !failed && !OPEN.includes(job.state);
+  action.hidden = !failed && (isTag(job) ? job.state !== 'waiting' : !OPEN.includes(job.state));
   action.textContent = failed ? 'Riprova' : '×';
   action.setAttribute('aria-label', `${failed ? 'Riprova' : 'Annulla'}: ${job.name}`);
   text.textContent = paused && job.state === 'running' ? `In pausa · ${job.text}` : job.text;
@@ -213,7 +231,9 @@ function paintTotal() {
   const failed = counted.filter(({ state }) => state === 'failed').length;
   const active = uploading();
   const total = counted.reduce((sum, { state, progress }) => sum + (state === 'failed' ? 1 : progress), 0) / (counted.length || 1);
-  $('#uTitle').textContent = active ? (paused ? 'Caricamento in pausa' : 'Caricamento in corso') : 'Caricamento terminato';
+  const tags = jobs.length > 0 && jobs.every(isTag);
+  $('#uTitle').textContent = (tags ? 'Modifica dei tag ' : 'Caricamento ') + (active ? (paused ? 'in pausa' : 'in corso') : tags ? 'terminata' : 'terminato');
+  $('#uCancel').textContent = tags ? 'Annulla la modifica' : 'Annulla il caricamento';
   $('#uCount').textContent = [`${done} di ${counted.length} completati`, active && `${Math.round(total * 100)}%`,
     failed && `${failed} non riusciti`].filter(Boolean).join(' · ');
   $('#uTotal').value = total;

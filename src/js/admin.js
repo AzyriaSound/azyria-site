@@ -13,6 +13,7 @@ import { closeSongCard, openSongCard, setupSongCard } from './song-card.js';
 import { driveReady, driveRequest, loadDrive, pickFromDrive } from './drive.js';
 import { encodeMp3 } from './encoder.js';
 import { ask } from './ask.js';
+import { bulkChanged, paintPicks, setupBulk, updatingTags } from './bulk.js';
 import { addUpload, cancelUploads, noteUpload, uploading } from './uploads.js';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config.js';
 import JSZip from './vendor/jszip.js';
@@ -107,7 +108,7 @@ loginForm.addEventListener('submit', async (e) => {
 
 // --- Logout ---
 logoutBtn.addEventListener('click', async () => {
-  if (uploading() && !confirm('Ci sono brani ancora in caricamento: uscendo si annullano. Uscire?')) return;
+  if (uploading() && !confirm('Ci sono brani ancora in lavorazione: uscendo si annullano. Uscire?')) return;
   cancelUploads();
   await supabase.auth.signOut();
   loginSection.hidden = false;
@@ -438,6 +439,7 @@ function paintSongs() {
   loadInstrumentals();
   refreshPlayer();
   paintPreview();
+  paintPicks();
 }
 
 const sortMenus = [...document.querySelectorAll('.song-sort')];
@@ -469,10 +471,13 @@ function songItem(song, action) {
   const gaps = missing(song);
   return `
     <li class="flex flex-wrap items-center justify-end gap-3 p-3 rounded-xl bg-[var(--card)]">
-      <div class="min-w-0 basis-full sm:basis-0 grow">
-        <p class="font-bold truncate">${esc(song.title)}</p>
-        <p class="text-xs text-zinc-400">${esc((drafts.has(song.id) ? 'Bozza da pubblicare · ' : '') + (song.is_instrumental ? 'Strumentale · ' : '') + (gaps.length ? 'Manca: ' + gaps.join(', ') : 'Dati completi'))}</p>
-      </div>
+      <label class="flex items-center gap-3 min-w-0 basis-full sm:basis-0 grow cursor-pointer">
+        <input type="checkbox" class="pick" data-id="${song.id}" aria-label="Seleziona ${esc(song.title)}">
+        <span class="min-w-0">
+        <span class="block font-bold truncate">${esc(song.title)}</span>
+        <span class="block text-xs text-zinc-400">${esc((drafts.has(song.id) ? 'Bozza da pubblicare · ' : '') + (song.is_instrumental ? 'Strumentale · ' : '') + (gaps.length ? 'Manca: ' + gaps.join(', ') : 'Dati completi'))}</span>
+        </span>
+      </label>
       <button type="button" class="preview-btn shrink-0 w-10 h-10 rounded-full bg-[var(--card2)] flex items-center justify-center active:scale-95 transition" data-id="${song.id}"></button>
       <button type="button" class="wiz-btn shrink-0 bg-[var(--violet)] font-bold rounded-full px-4 py-2 text-sm active:scale-95 transition" data-id="${song.id}">${action}</button>
       <button type="button" class="files-btn chip shrink-0 active:scale-95" data-id="${song.id}" aria-label="File di ${esc(song.title)}: scarica o cambia">File</button>
@@ -763,6 +768,7 @@ for (const id of ['#limbo', '#published']) {
     const button = e.target.closest('button');
     if (button?.matches('.wiz-btn')) openWiz(button.dataset.id);
     if (button?.matches('.preview-btn')) togglePreview(button.dataset.id);
+    if (button?.matches('.files-btn, .limbo-btn, .del-btn') && waitForTags(button.dataset.id)) return;
     if (button?.matches('.files-btn')) openFiles(button.dataset.id);
     if (button?.matches('.limbo-btn')) askLimbo(button.dataset.id);
     if (button?.matches('.del-btn')) askDelete(button.dataset.id);
@@ -782,7 +788,9 @@ function instrumentalRow(song) {
   const li = inboxRow(song.title, song.instrumental_path ? 'In vendita' : 'Non caricata');
   const text = song.instrumental_path ? 'Cambia MP3' : 'Carica MP3';
   const label = filePicker(text, `${text} strumentale di ${song.title}`, MP3, async (file) => {
+    if (waitForTags(song.id)) return;
     label.querySelector('input').disabled = true;
+    changingFile = true;
     toast('Caricamento della versione strumentale...');
     try {
       await replaceInstrumental(song, file);
@@ -790,6 +798,7 @@ function instrumentalRow(song) {
     } catch (err) {
       toast('Errore: ' + err.message);
     }
+    changingFile = false;
     loadSongs();
   });
   label.classList.add('inline-block', 'mt-2');
@@ -893,6 +902,7 @@ $('#types').addEventListener('submit', async (e) => {
 
 // --- Tag delle categorie ---
 let tagLists = null; // elenchi personalizzati già salvati; null finché non sono stati letti
+let savingTagList = false;
 let tagsOpened = ''; // contenuto dell'elenco appena aperto
 
 async function loadTags() {
@@ -964,6 +974,7 @@ async function saveTagList(e) {
   const controls = [...$('#tagLists').querySelectorAll('input, button, select')];
   const before = tagLists;
   try {
+    if (updatingTags()) throw new Error('aspetta che finisca la modifica dei tag dei brani.');
     const rows = tagRows();
     checkTagRows(category, rows);
     if (!(await loadSongs())) throw new Error('i brani non sono disponibili.'); // con i dati più recenti
@@ -977,6 +988,7 @@ async function saveTagList(e) {
     if (gone.length && !confirm(`${gone.map(tagLabel).join(', ')}: ci sono brani con questi tag. Resteranno sui brani, sotto "Altri tag". Continuare?`)) return;
 
     for (const control of controls) control.disabled = true;
+    savingTagList = true;
     const next = [...before.filter((item) => item.category !== category), { category, tags: list }];
     setTagLists(next);
     await retagSongs((tags) => tags.map((tag) => renamed.get(tag) ?? tag), status);
@@ -991,6 +1003,7 @@ async function saveTagList(e) {
     setTagLists(before);
     status('Non riuscito: ' + err.message);
   } finally {
+    savingTagList = false;
     for (const control of controls) control.disabled = false;
   }
   loadSongs();
@@ -1032,12 +1045,43 @@ $('#tlCategory').addEventListener('change', (e) => {
   openTagList();
 });
 
+// --- Tag di più brani insieme: selezione e finestra sono in bulk.js ---
+function waitForTags(id) {
+  if (!updatingTags(id)) return false;
+  toast('Sto aggiornando i tag di questo brano: aspetta che finisca.');
+  return true;
+}
+
+setupBulk({
+  songs: () => songs,
+  drafts: () => drafts,
+  busy: () => changingFile || savingTagList,
+  reload: loadSongs,
+  // Si parte dai dati più recenti: nel frattempo il brano può essere cambiato.
+  async save(id, change, say) {
+    const { data: song, error } = await supabase.from('songs').select('*').eq('id', id).single();
+    if (error) throw error;
+    const pick = (from) => { const { tags, language } = change(from); return { tags, ...(language !== from.language && { language }) }; };
+    const draft = drafts.get(id);
+    if (draft && ('tags' in draft.changes || 'language' in draft.changes)) {
+      const { tags, language } = change({ ...song, ...draft.changes });
+      const changes = { ...draft.changes, tags, ...('language' in draft.changes && { language }) };
+      const { error: draftError } = await supabase.from('song_drafts').update({ changes }).eq('song_id', id);
+      if (draftError) throw draftError;
+      draft.changes = changes;
+    }
+    await saveDetails(song, pick(song), null, say);
+    // La scheda si può aprire prima che gli elenchi siano riletti.
+    Object.assign(songs.find((s) => s.id === id) ?? {}, song);
+  },
+});
+
 // Un solo avviso del browser prima di chiudere o ricaricare la pagina, se c'è qualcosa da perdere:
 // caricamenti in corso o in pausa, file in sostituzione, modifiche non salvate. Il testo lo sceglie il browser.
 // Le bozze salvate non contano: stanno nel database.
 window.addEventListener('beforeunload', (e) => {
   if (adminSection.hidden) return;
-  if (!uploading() && !changingFile && !wizChanged() && !tagsChanged()) return;
+  if (!uploading() && !changingFile && !wizChanged() && !tagsChanged() && !bulkChanged()) return;
   e.preventDefault();
   e.returnValue = true;
 });
@@ -1098,6 +1142,7 @@ const wizStatus = (text) => { $('#wStatus').textContent = text; };
 $('#wLang').append(...languageOptions().map(({ code, name }) => new Option(name, code)));
 
 function openWiz(songId) {
+  if (waitForTags(songId)) return;
   wizItem = songs.find((s) => s.id === songId);
   if (!wizItem) return;
   const limbo = wizItem.status === 'limbo';
