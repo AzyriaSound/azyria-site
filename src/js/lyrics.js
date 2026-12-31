@@ -3,7 +3,16 @@
 
 const TIME = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g;
 const OFFSET = /\[offset:\s*([+-]?\d+)\s*\]/i;
-const SECTION = /^\[[^\]]*\]$/; // [Verse 1], [Chorus]...
+
+// Le indicazioni tra parentesi quadre non fanno parte del testo: [Verse 1], **[STROFA 3]**, "parole [sussurrato]",
+// anche spezzate su più righe. Al loro posto resta CUE, per distinguere una riga che conteneva solo
+// un'indicazione, che sparisce, da una riga vuota, che separa due strofe.
+const CUE = '\u0000';
+const withoutCues = (text) => text
+  .replace(/[*_]*\[[^[\]]{0,300}\][*_]*:?/g, CUE)
+  .replace(/^[ \t]*[*_]*\[[^[\]\n]*$/gm, CUE); // parentesi mai chiusa: va via solo la sua riga
+const wasCue = (row) => row.includes(CUE) && !row.replaceAll(CUE, '').trim();
+const clean = (row) => row.replaceAll(CUE, ' ').replace(/\s+/g, ' ').trim();
 
 const seconds = (min, sec) => Number(min) * 60 + Number(sec.replace(':', '.'));
 
@@ -15,14 +24,17 @@ export function parseLrc(lrc) {
   const shift = Number(OFFSET.exec(lrc)?.[1] ?? 0) / 1000;
   const lines = [];
   let gap = false;
-  for (const row of lrc.split(/\r?\n/)) {
+  // I tempi hanno anch'essi le parentesi quadre: si mettono da parte mentre si tolgono le indicazioni.
+  const kept = withoutCues(lrc.replace(TIME, '\u0001$1:$2\u0002')).replace(/\u0001(.*?)\u0002/g, '[$1]');
+  for (const row of kept.split(/\r?\n/)) {
     const times = [...row.matchAll(TIME)];
     if (!times.length) {
-      gap ||= !row.trim() || SECTION.test(row.trim());
+      gap ||= !row.trim() || wasCue(row);
       continue;
     }
-    const text = row.replace(TIME, '').replace(/<\d{1,3}:[\d.:]+>/g, '').replace(/\s+/g, ' ').trim();
-    if (SECTION.test(text)) { gap = true; continue; }
+    const said = row.replace(TIME, '').replace(/<\d{1,3}:[\d.:]+>/g, '');
+    if (wasCue(said)) { gap = true; continue; }
+    const text = clean(said);
     for (const [, min, sec] of times) {
       const time = Math.max(0, seconds(min, sec) - shift);
       if (gap) lines.push({ time, text: '', gap });
@@ -54,7 +66,7 @@ export function cleanLrc(lrc) {
   const rows = withoutHeaders(lrc.replace(/^\uFEFF/, '')).split('\n').map((row) => row.trimEnd());
   const first = rows.findIndex((row) => {
     const text = row.replace(TIME, '').trim();
-    return row.search(TIME) >= 0 && text && !SECTION.test(text) && !HEADER.test(text);
+    return row.search(TIME) >= 0 && text && !wasCue(withoutCues(text)) && !HEADER.test(text);
   });
   const kept = (first < 0 ? rows : rows.slice(first)).join('\n').trim();
   if (!shift) return kept;
@@ -158,9 +170,9 @@ export function withVerses(lines, lyrics) {
 export function songLines(song) {
   if (hasTimes(song.synced_lyrics)) return withVerses(parseLrc(song.synced_lyrics), song.lyrics);
   const lines = [];
-  for (const row of (song.lyrics ?? '').split(/\r?\n/)) {
-    const text = row.trim();
-    if (SECTION.test(text)) continue;
+  for (const row of withoutCues(song.lyrics ?? '').split(/\r?\n/)) {
+    if (wasCue(row)) continue;
+    const text = row.includes(CUE) ? clean(row) : row.trim();
     if (!text && !lines.at(-1)?.text) continue; // una sola riga vuota tra le strofe
     lines.push({ time: null, text });
   }

@@ -1,7 +1,7 @@
 // search.js — ricerca testuale nei brani, uguale nel catalogo e nel backoffice.
 // Cerca in titolo, artista, tag, storia e testo, senza badare a maiuscole, accenti e punteggiatura.
 import { tagName } from './i18n.js';
-import { parseLrc } from './lyrics.js';
+import { parseLrc, songLines } from './lyrics.js';
 
 const plain = (text) => ` ${String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim()} `;
@@ -11,11 +11,12 @@ const indexed = new WeakMap(); // brano: i suoi testi già pronti
 function textsOf(song) {
   if (!indexed.has(song)) {
     const tags = song.tags ?? [];
-    const lyrics = song.lyrics || parseLrc(song.synced_lyrics ?? '').map(({ text }) => text).join(' ');
+    // Come nel player, senza le indicazioni tra parentesi quadre.
+    const lines = song.lyrics ? songLines({ lyrics: song.lyrics }) : parseLrc(song.synced_lyrics ?? '');
     indexed.set(song, {
       // I tag valgono sia come sono salvati sia con il nome che si vede nella lingua scelta.
       main: plain([song.title, song.artist, ...tags, ...tags.map(tagName)].join(' ')),
-      long: plain([song.story, lyrics].join(' ')),
+      long: plain([song.story, ...lines.map(({ text }) => text)].join(' ')),
     });
   }
   return indexed.get(song);
