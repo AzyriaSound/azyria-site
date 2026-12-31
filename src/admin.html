@@ -83,6 +83,7 @@
         <span id="pick-limbo">Seleziona</span>
         <button type="button" class="chip disabled:opacity-50" data-pick="all" data-list="limbo" aria-describedby="pick-limbo"></button>
         <button type="button" class="chip disabled:opacity-50" data-pick="untagged" data-list="limbo" aria-describedby="pick-limbo"></button>
+        <button type="button" class="chip disabled:opacity-50" data-by-tag="limbo" aria-describedby="pick-limbo" aria-haspopup="dialog">Tramite tag…</button>
         <label class="flex items-center gap-2 ml-auto">Ordina <select class="song-sort fld" style="width:auto;margin-top:0">
         <option value="newest" selected>Dal più recente</option><option value="oldest">Dal meno recente</option>
         <option value="az">Dalla A alla Z</option><option value="za">Dalla Z alla A</option>
@@ -107,6 +108,7 @@
         <span id="pick-published">Seleziona</span>
         <button type="button" class="chip disabled:opacity-50" data-pick="all" data-list="published" aria-describedby="pick-published"></button>
         <button type="button" class="chip disabled:opacity-50" data-pick="untagged" data-list="published" aria-describedby="pick-published"></button>
+        <button type="button" class="chip disabled:opacity-50" data-by-tag="published" aria-describedby="pick-published" aria-haspopup="dialog">Tramite tag…</button>
         <label class="flex items-center gap-2 ml-auto">Ordina <select class="song-sort fld" style="width:auto;margin-top:0">
         <option value="newest" selected>Dal più recente</option><option value="oldest">Dal meno recente</option>
         <option value="az">Dalla A alla Z</option><option value="za">Dalla Z alla A</option>
@@ -171,6 +173,22 @@
   <button type="button" id="bulkOpen" class="bg-white text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition">Modifica i tag</button>
   <button type="button" id="bulkPublish" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition"></button>
 </div>
+<dialog id="byTag" aria-labelledby="btTitle" class="m-auto w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
+  <h3 id="btTitle" class="text-xl font-extrabold"></h3>
+  <div class="flex gap-2 mt-3" role="group" aria-label="Con più tag">
+    <button type="button" class="chip" data-match="and">and</button>
+    <button type="button" class="chip" data-match="or">or</button>
+  </div>
+  <p id="btHelp" class="text-xs text-zinc-400 mt-2"></p>
+  <div id="btTags"></div>
+  <div class="sticky -bottom-5 -mx-5 -mb-5 mt-4 p-5 bg-[var(--card)] border-t border-zinc-700">
+    <p id="btNote" role="status" class="text-sm text-zinc-300 max-h-24 overflow-y-auto"></p>
+    <div class="flex flex-wrap justify-end gap-2 mt-3">
+      <button type="button" id="btCancel" class="chip">Annulla</button>
+      <button type="button" id="btApply" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition disabled:opacity-50"></button>
+    </div>
+  </div>
+</dialog>
 <dialog id="pub" aria-labelledby="pbTitle" class="m-auto w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
   <h3 id="pbTitle" class="text-xl font-extrabold"></h3>
   <div id="pbBlocked" class="rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs p-3 mt-3"></div>

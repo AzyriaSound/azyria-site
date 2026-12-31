@@ -1,5 +1,6 @@
 // bulk.js — selezione di più brani nel backoffice e modifica dei loro tag tutti insieme.
-// La pubblicazione dei brani scelti è in bulk-publish.js.
+// La scelta tramite tag è in bulk-select.js, la pubblicazione dei brani scelti in bulk-publish.js.
+import { paintTagSelect, setupTagSelect } from './bulk-select.js';
 import { languageOptions } from './lyrics.js';
 import { ORDERS } from './song-order.js';
 import { allTags, categoryOf, CATEGORIES, cleanTags, isFixed, mainTag, OTHER, songTags, sortTags, tagLabel } from './tags.js';
@@ -36,6 +37,7 @@ export function paintPicks() {
     button.setAttribute('aria-pressed', all);
     button.textContent = `${button.dataset.pick === 'untagged' ? 'Senza tag' : 'Tutti'} (${list.length})`;
   }
+  paintTagSelect();
   bar.hidden = !picked.size;
   const ready = chosen().filter(({ status }) => status === 'limbo').length;
   $('#bulkPublish').hidden = !ready;
@@ -237,6 +239,14 @@ export function setupBulk(options) {
       paintPicks();
     });
   }
+  setupTagSelect({
+    songs: app.songs,
+    picked: () => picked.size,
+    select(list) {
+      for (const { id } of list) picked.add(id);
+      paintPicks();
+    },
+  });
   $('#bulkOpen').addEventListener('click', openBulk);
   $('#bulkClear').addEventListener('click', () => { picked.clear(); paintPicks(); });
 
