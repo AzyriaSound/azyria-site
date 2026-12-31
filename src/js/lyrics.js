@@ -8,11 +8,14 @@ const OFFSET = /\[offset:\s*([+-]?\d+)\s*\]/i;
 // anche spezzate su più righe. Al loro posto resta CUE, per distinguere una riga che conteneva solo
 // un'indicazione, che sparisce, da una riga vuota, che separa due strofe.
 const CUE = '\u0000';
+const SECTION = '\u0003'; // si aggiunge a CUE per i titoli delle strofe
+const SECTION_NAME = /^\s*(?:(?:final|last|pre|post)[\s-]*)?(?:verse|chorus|bridge|refrain|hook|outro|strofa|ritornello|coro|ponte|finale|estrofa|estribillo|puente|refrão|couplet|strophe)\s*\d*\s*(?:$|[:–—-])/i;
 const withoutCues = (text) => text
-  .replace(/[*_]*\[[^[\]]{0,300}\][*_]*:?/g, CUE)
+  .replace(/[*_]*\[([^[\]]{0,300})\][*_]*:?/g, (_, name) => (SECTION_NAME.test(name) ? CUE + SECTION : CUE))
   .replace(/^[ \t]*[*_]*\[[^[\]\n]*$/gm, CUE); // parentesi mai chiusa: va via solo la sua riga
-const wasCue = (row) => row.includes(CUE) && !row.replaceAll(CUE, '').trim();
-const clean = (row) => row.replaceAll(CUE, ' ').replace(/\s+/g, ' ').trim();
+const MARKS = /[\u0000\u0003]/g;
+const wasCue = (row) => row.includes(CUE) && !row.replace(MARKS, '').trim();
+const clean = (row) => row.replace(MARKS, ' ').replace(/\s+/g, ' ').trim();
 
 const seconds = (min, sec) => Number(min) * 60 + Number(sec.replace(':', '.'));
 
@@ -170,8 +173,17 @@ export function withVerses(lines, lyrics) {
 export function songLines(song) {
   if (hasTimes(song.synced_lyrics)) return withVerses(parseLrc(song.synced_lyrics), song.lyrics);
   const lines = [];
-  for (const row of withoutCues(song.lyrics ?? '').split(/\r?\n/)) {
-    if (wasCue(row)) continue;
+  const rows = withoutCues((song.lyrics ?? '').trim()).split(/\r?\n/);
+  // Le indicazioni spariscono, gli stacchi no. Il titolo di una strofa ([Verse 2], [Coro]) ne segna sempre uno.
+  // Le altre possono stare in mezzo a una strofa: valgono come stacco solo se il testo non ha righe vuote.
+  const first = rows.findIndex((row) => row.trim() && !wasCue(row));
+  const last = rows.findLastIndex((row) => row.trim() && !wasCue(row));
+  const spaced = rows.slice(first, last + 1).some((row) => !row.trim());
+  for (const row of rows) {
+    if (wasCue(row)) {
+      if ((!spaced || row.includes(SECTION)) && lines.at(-1)?.text) lines.push({ time: null, text: '' });
+      continue;
+    }
     const text = row.includes(CUE) ? clean(row) : row.trim();
     if (!text && !lines.at(-1)?.text) continue; // una sola riga vuota tra le strofe
     lines.push({ time: null, text });
