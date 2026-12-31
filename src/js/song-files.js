@@ -1,6 +1,6 @@
 // song-files.js — legge i dati di un brano da MP3, .json e .lrc e li riscrive nell'MP3
 import MP3Tag from './vendor/mp3tag.js';
-import { hasTimes, languageName, LANGUAGES, parseLrc, songLines, toLrc } from './lyrics.js';
+import { cleanLrc, hasTimes, languageName, LANGUAGES, parseLrc, songLines, toLrc, withVerses } from './lyrics.js';
 import { cleanTags, languageFromTags, sortTags } from './tags.js';
 
 // Nei tag MP3 le lingue hanno tre lettere, sul sito due.
@@ -43,28 +43,8 @@ function parse(buffer) {
 // Testo normale o sincronizzato: alcuni programmi salvano i tempi nel campo del testo semplice.
 function sortLyrics(found, text) {
   if (!text?.trim()) return;
-  if (hasTimes(text)) found.synced ||= text.trim();
-  else found.lyrics ||= text.trim();
-}
-
-// Il campo SYLT ("Testo sincronizzato") non prevede righe vuote: le strofe si ritrovano
-// confrontando le righe con quelle del testo normale, che le conserva.
-function withParagraphs(lines, lyrics) {
-  const key = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const rows = [];
-  let gap = false;
-  for (const { text } of songLines({ lyrics })) {
-    if (text) rows.push({ key: key(text), gap });
-    gap = !text;
-  }
-  let next = 0;
-  return toLrc(lines).split('\n').map((row, i) => {
-    // Si cerca poco avanti: più in là la stessa riga sarebbe un altro ritornello.
-    const step = lines[i].text ? rows.slice(next, next + 8).findIndex((r) => r.key === key(lines[i].text)) : -1;
-    if (step < 0) return row;
-    next += step + 1;
-    return rows[next - 1].gap && i > 0 ? `\n${row}` : row;
-  }).join('\n');
+  if (hasTimes(text)) found.synced ||= cleanLrc(text);
+  else found.lyrics ||= cleanLrc(text);
 }
 
 export function readMp3(buffer) {
@@ -76,7 +56,8 @@ export function readMp3(buffer) {
   const sylt = (v2.SYLT ?? []).find((frame) => frame.format === 2 && frame.data?.length);
   if (sylt) {
     const lines = sylt.data.map(({ time, line }) => ({ time: time / 1000, text: line.trim() }));
-    found.synced ||= withParagraphs(lines, found.lyrics);
+    // Il campo SYLT ("Testo sincronizzato") non prevede righe vuote: le strofe vengono dal testo normale.
+    found.synced ||= toLrc(withVerses(parseLrc(cleanLrc(toLrc(lines))), found.lyrics));
   }
 
   // La lingua dichiarata accanto al testo non conta: Suno scrive "eng" anche per i brani italiani.

@@ -214,6 +214,7 @@
       <label class="lbl" for="wLrc">Testo sincronizzato (.lrc)</label>
       <textarea id="wLrc" rows="6" class="fld font-mono text-sm" placeholder="[00:12.50]Prima riga"></textarea>
       <label class="text-xs text-zinc-400 block mt-1">Carica un file .lrc <input id="wLrcFile" type="file" accept=".lrc,.txt" class="text-xs"></label>
+      <p class="text-xs text-zinc-400 mt-1">Le intestazioni come [ti:…] si tolgono da sole. I paragrafi mostrati sul sito sono quelli del Testo.</p>
       </div>
 
       <div id="wTagBox">
@@ -245,7 +246,7 @@
   </div>
 </dialog>
 
-<!-- Conferma prima di eliminare un brano o riportarlo nel Limbo -->
+<!-- Conferma: eliminare un brano, riportarlo nel Limbo, annullare un caricamento (js/ask.js) -->
 <dialog id="del" aria-labelledby="dTitle" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
   <h3 id="dTitle" class="text-xl font-extrabold break-words"></h3>
   <p id="dText" class="text-sm text-zinc-300 mt-3"></p>

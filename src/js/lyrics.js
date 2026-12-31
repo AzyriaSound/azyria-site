@@ -2,6 +2,7 @@
 // le righe devono risultare identiche nei due posti, perché la traduzione le segue una per una.
 
 const TIME = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g;
+const OFFSET = /\[offset:\s*([+-]?\d+)\s*\]/i;
 const SECTION = /^\[[^\]]*\]$/; // [Verse 1], [Chorus]...
 
 const seconds = (min, sec) => Number(min) * 60 + Number(sec.replace(':', '.'));
@@ -11,7 +12,7 @@ export const hasTimes = (text) => /^\s*(?:\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]\s*
 // Legge un file .lrc: una riga può avere più tempi, quando il ritornello si ripete.
 // Le righe vuote separano le strofe: restano con il tempo della riga che segue e gap = true.
 export function parseLrc(lrc) {
-  const shift = Number(/\[offset:\s*([+-]?\d+)\s*\]/i.exec(lrc)?.[1] ?? 0) / 1000;
+  const shift = Number(OFFSET.exec(lrc)?.[1] ?? 0) / 1000;
   const lines = [];
   let gap = false;
   for (const row of lrc.split(/\r?\n/)) {
@@ -33,9 +34,129 @@ export function parseLrc(lrc) {
   return lines.sort((a, b) => a.time - b.time).filter((line, i, all) => !line.gap || all[i - 1]?.text);
 }
 
+// Intestazioni che i programmi per i sottotitoli aggiungono da soli: [ti:...], [re: Subtitle Edit], [ve: 1.0]...
+const HEADER = /^\[?(?:ti|ar|al|au|by|re|ve|la|lr|id|length|offset|tool|encoder|#)\s*:/i;
+const isHeader = (row) => HEADER.test(row) && row.startsWith('[') && row.endsWith(']');
+
+export const withoutHeaders = (text) => text.split(/\r?\n/).filter((row) => !isHeader(row.trim())).join('\n').trim();
+
+const stamp = (time) => {
+  const cents = Math.round(time * 100);
+  const two = (n) => String(n).padStart(2, '0');
+  return `${two(Math.floor(cents / 6000))}:${two(Math.floor(cents / 100) % 60)}.${two(cents % 100)}`;
+};
+
+// Un .lrc che inizia dal primo verso, senza intestazioni. Lo spostamento dichiarato con [offset:]
+// passa nei tempi: togliendo solo la riga, il testo andrebbe fuori sincrono.
+export function cleanLrc(lrc) {
+  if (!hasTimes(lrc)) return withoutHeaders(lrc ?? '');
+  const shift = Number(OFFSET.exec(lrc)?.[1] ?? 0) / 1000;
+  const rows = withoutHeaders(lrc.replace(/^\uFEFF/, '')).split('\n').map((row) => row.trimEnd());
+  const first = rows.findIndex((row) => {
+    const text = row.replace(TIME, '').trim();
+    return row.search(TIME) >= 0 && text && !SECTION.test(text) && !HEADER.test(text);
+  });
+  const kept = (first < 0 ? rows : rows.slice(first)).join('\n').trim();
+  if (!shift) return kept;
+  const moved = (min, sec) => stamp(Math.max(0, seconds(min, sec) - shift));
+  return kept.replace(TIME, (_, min, sec) => `[${moved(min, sec)}]`)
+    .replace(/<(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)>/g, (_, min, sec) => `<${moved(min, sec)}>`);
+}
+
+const words = (text) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/['’‘`]/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+
+// Confronta le parole dei due testi, in ordine: così un verso si ritrova anche se in uno dei due
+// è unito a un altro, spezzato o scritto un po' diversamente.
+// Per ogni riga sincronizzata dà il numero della riga del testo normale, null se non si trova.
+function matchRows(rows, plain) {
+  const a = rows.flatMap((row, i) => row.map((word) => [word, i]));
+  const b = plain.flatMap((line, i) => line.words.map((word) => [word, i]));
+  const wide = b.length + 1;
+  const best = new Uint16Array((a.length + 1) * wide);
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      best[i * wide + j] = a[i][0] === b[j][0]
+        ? best[(i + 1) * wide + j + 1] + 1
+        : Math.max(best[(i + 1) * wide + j], best[i * wide + j + 1]);
+    }
+  }
+  const found = rows.map(() => []);
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i][0] === b[j][0]) found[a[i++][1]].push(b[j++][1]);
+    else if (best[(i + 1) * wide + j] >= best[i * wide + j + 1]) i++;
+    else j++;
+  }
+  // Con poche parole in comune la somiglianza è un caso. Altrimenti conta la riga con più parole.
+  const count = (list, n) => list.filter((x) => x === n).length;
+  return found.map((list, i) => (list.length && list.length >= rows[i].length / 2
+    ? list.reduce((top, n) => (count(list, n) > count(list, top) ? n : top))
+    : null));
+}
+
+// Il testo sincronizzato spesso arriva in un blocco unico: le strofe si prendono dal testo normale.
+// Tempi e parole non cambiano. Se i due testi non si somigliano, o quello normale è anch'esso
+// un blocco unico, restano le strofe del testo sincronizzato.
+export function withVerses(lines, lyrics) {
+  const plain = [];
+  let verse = 0;
+  for (const { text } of songLines({ lyrics })) {
+    if (text) plain.push({ words: words(text), verse });
+    else verse++;
+  }
+  const sung = lines.filter((line) => line.text);
+  if (!verse || !sung.length) return lines;
+
+  const rows = sung.map((line) => words(line.text));
+  const place = matchRows(rows, plain);
+  if (place.filter((n) => n !== null).length < sung.length / 2) return lines;
+  const group = place.map((n) => (n === null ? null : `0/${plain[n].verse}`));
+
+  // I tratti [inizio, fine) di righe non trovate.
+  const missing = () => {
+    const runs = [];
+    group.forEach((g, i) => {
+      if (g !== null) return;
+      if (i && group[i - 1] === null) runs.at(-1)[1]++;
+      else runs.push([i, i + 1]);
+    });
+    return runs;
+  };
+
+  // Di solito sono un ritornello ripetuto, scritto una volta sola: le sue strofe si cercano in tutto il testo.
+  missing().forEach(([from, to], round) => {
+    const again = matchRows(rows.slice(from, to), plain);
+    if (again.filter((n) => n !== null).length < 2) return;
+    again.forEach((n, i) => {
+      if (n === null) return;
+      place[from + i] = n;
+      group[from + i] = `${round + 1}/${plain[n].verse}`;
+    });
+  });
+
+  // Le altre restano con la strofa di prima, a meno che il testo sincronizzato abbia lì uno stacco
+  // suo o che alla strofa dopo manchino proprio le prime righe.
+  const own = sung.map((line) => !!lines[lines.indexOf(line) - 1]?.gap);
+  for (const [from, to] of missing()) {
+    const [before, after] = [group[from - 1], group[to]];
+    const verseStart = to < sung.length ? plain.findIndex((line) => line.verse === plain[place[to]].verse) : 0;
+    const absent = to < sung.length ? place[to] - verseStart : 0;
+    const ownGap = own.slice(from, to + 1).includes(true);
+    let now = before ?? after ?? 'inizio';
+    for (let i = from; i < to; i++) {
+      if (before !== after) {
+        if (own[i]) now = own.slice(i + 1, to + 1).includes(true) ? `stacco ${i}` : after ?? `stacco ${i}`;
+        else if (!ownGap && after && to - i <= absent) now = after;
+      }
+      group[i] = now;
+    }
+  }
+
+  return sung.flatMap((line, i) => (i && group[i] !== group[i - 1] ? [{ time: line.time, text: '', gap: true }, line] : [line]));
+}
+
 // Righe da mostrare. time è null quando il testo non è sincronizzato.
 export function songLines(song) {
-  if (hasTimes(song.synced_lyrics)) return parseLrc(song.synced_lyrics);
+  if (hasTimes(song.synced_lyrics)) return withVerses(parseLrc(song.synced_lyrics), song.lyrics);
   const lines = [];
   for (const row of (song.lyrics ?? '').split(/\r?\n/)) {
     const text = row.trim();
@@ -47,14 +168,8 @@ export function songLines(song) {
   return lines;
 }
 
-// Da [secondi, testo] al formato .lrc
-export function toLrc(lines) {
-  return lines.map(({ time, text }) => {
-    const cents = Math.round(time * 100);
-    const two = (n) => String(n).padStart(2, '0');
-    return `[${two(Math.floor(cents / 6000))}:${two(Math.floor(cents / 100) % 60)}.${two(cents % 100)}]${text}`;
-  }).join('\n');
-}
+// Dalle righe al formato .lrc, con una riga vuota tra le strofe
+export const toLrc = (lines) => lines.map(({ time, text, gap }) => (gap ? '' : `[${stamp(time)}]${text}`)).join('\n');
 
 // Codici delle lingue proposte nei menu; i nomi li fornisce il browser.
 export const LANGUAGES = [

@@ -1,5 +1,6 @@
 // uploads.js — la coda dei caricamenti e la sua finestra: avanzamento, pausa, ripresa e annullamento.
 // Ridurre la finestra cambia solo ciò che si vede: la coda va avanti comunque.
+import { ask } from './ask.js';
 import { $, el } from './ui.js';
 
 const box = $('#uploads');
@@ -96,7 +97,6 @@ export function noteUpload(text) {
 async function work() {
   if (running) return;
   running = true;
-  window.addEventListener('beforeunload', keepPage);
   // Chi tiene un "lock" non viene sospeso da Chrome quando risparmia energia.
   let release;
   navigator.locks?.request('caricamento-brani', { mode: 'shared' }, () => new Promise((done) => { release = done; }))
@@ -119,15 +119,8 @@ async function work() {
   }
 
   release?.();
-  window.removeEventListener('beforeunload', keepPage);
   running = false;
   setPaused(false);
-}
-
-// Il browser mostra la sua finestra di conferma: il testo non si può scegliere.
-function keepPage(e) {
-  e.preventDefault();
-  e.returnValue = true;
 }
 
 function setPaused(value) {
@@ -160,6 +153,25 @@ export function cancelUploads() {
   for (const job of open()) cancelJob(job);
 }
 
+// Mentre si decide, i caricamenti vanno avanti.
+function askCancel(asked) {
+  const one = asked.length === 1 && asked[0];
+  ask({
+    title: one ? `Annullare il caricamento di "${one.name}"?` : `Annullare il caricamento di ${asked.length} brani?`,
+    text: one
+      ? 'Il brano non arriverà nel Limbo. Per averlo dovrai caricarlo di nuovo.'
+      : 'I brani già caricati restano nel Limbo. Gli altri dovrai caricarli di nuovo.',
+    button: one ? 'Annulla il caricamento' : 'Annulla i caricamenti',
+    cancel: 'Continua a caricare',
+    run: () => {
+      const left = asked.filter((job) => OPEN.includes(job.state));
+      if (!left.length) throw new Error('Troppo tardi: il caricamento è già finito.');
+      left.forEach(cancelJob);
+      return left.length === 1 ? `Caricamento di "${left[0].name}" annullato.` : `${left.length} caricamenti annullati.`;
+    },
+  });
+}
+
 function retry(job) {
   Object.assign(job, { state: 'waiting', text: 'In attesa', progress: 0, control: new AbortController() });
   paint(job);
@@ -172,7 +184,7 @@ function jobRow(job) {
   const line = el('div', 'flex items-center gap-2');
   const action = el('button', 'chip shrink-0');
   action.type = 'button';
-  action.addEventListener('click', () => (job.state === 'failed' ? retry(job) : cancelJob(job)));
+  action.addEventListener('click', () => (job.state === 'failed' ? retry(job) : askCancel([job])));
   line.append(el('p', 'font-bold truncate flex-1 min-w-0', job.name), action);
   const bar = el('progress', 'upload-bar');
   bar.max = 1;
@@ -223,7 +235,7 @@ $('#uHead').addEventListener('click', (e) => {
 $('#uClose').addEventListener('click', () => { box.hidden = true; clearEnded(); });
 $('#uPause').addEventListener('click', () => setPaused(!paused));
 $('#uCancel').addEventListener('click', () => {
-  if (confirm('Annullare i caricamenti non finiti? I brani già caricati restano nel Limbo.')) cancelUploads();
+  askCancel(open());
 });
 setMinimized(false);
 

@@ -1,6 +1,6 @@
 // admin.js — logica del backoffice con grafica del prototipo
 import { fetchEventTypes, fetchTagLists, publicUrl, supabase } from './api.js';
-import { hasTimes, languageOptions, parseLrc } from './lyrics.js';
+import { cleanLrc, hasTimes, languageOptions, parseLrc } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
 import { allTags, categoryOf, CATEGORIES, cleanTags, englishName, isFixed, mainTag, needsVoice, OTHER, songTags, setTagLists, sortTags, tagKey, tagLabel } from './tags.js';
 import { ORDERS } from './song-order.js';
@@ -12,6 +12,7 @@ import { setupLibrary, updateLibrary } from './library.js';
 import { closeSongCard, openSongCard, setupSongCard } from './song-card.js';
 import { driveReady, driveRequest, loadDrive, pickFromDrive } from './drive.js';
 import { encodeMp3 } from './encoder.js';
+import { ask } from './ask.js';
 import { addUpload, cancelUploads, noteUpload, uploading } from './uploads.js';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config.js';
 import JSZip from './vendor/jszip.js';
@@ -31,6 +32,7 @@ let songs = []; // tutti i brani in limbo e pubblicati, senza quelli eliminati
 let order = 'newest'; // ordine degli elenchi dei brani
 let drafts = new Map(); // bozze dei brani pubblicati, per id del brano
 let wizItem = null; // brano aperto nella scheda di modifica
+let changingFile = false; // sostituzione di un file già sul sito
 let wizOpened = ''; // contenuto della scheda appena aperta, per sapere se è cambiata
 let wizCover = null; // nuova copertina scelta, già alleggerita
 
@@ -261,7 +263,7 @@ async function importSong(group, job) {
   const details = mergeDetails(
     { title: titleFrom(group.mp3.name) },
     readMp3(await mp3.arrayBuffer()),
-    lrc && { synced: lrc.trim() },
+    lrc && { synced: cleanLrc(lrc) },
     json && readJson(json),
   );
 
@@ -612,7 +614,8 @@ function openFiles(id) {
   const change = async (replace, chosen) => {
     let changed = false;
     await run(async () => {
-      await replace(song, chosen, (text) => { $('#fStatus').textContent = text; });
+      changingFile = true;
+      await replace(song, chosen, (text) => { $('#fStatus').textContent = text; }).finally(() => { changingFile = false; });
       changed = true;
     }, 'Lettura del file...', '', 'Non riuscito: ');
     await loadSongs(); // anche dopo un errore: una parte può essere già salvata
@@ -739,7 +742,7 @@ const replaceCover = async (song, file, status) => saveDetails(song, {}, await l
 const readText = async (file) => (await file.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
 
 async function replaceSynced(song, file, status) {
-  const text = await readText(file);
+  const text = cleanLrc(await readText(file));
   if (!hasTimes(text)) throw new Error('il file non contiene tempi come [00:12.50].');
   await saveDetails(song, { synced_lyrics: text, ...(!song.lyrics && { lyrics: plainText(text) }) }, null, status);
 }
@@ -1012,6 +1015,8 @@ async function retagSongs(rename, status) {
   }
 }
 
+const tagsChanged = () => !!tagsOpened && JSON.stringify(tagRows()) !== tagsOpened;
+
 $('#tagLists').addEventListener('submit', saveTagList);
 $('#tlAdd').addEventListener('click', () => {
   const row = tagRow();
@@ -1019,7 +1024,7 @@ $('#tlAdd').addEventListener('click', () => {
   row.querySelector('input').focus();
 });
 $('#tlCategory').addEventListener('change', (e) => {
-  if (JSON.stringify(tagRows()) !== tagsOpened && !confirm('Le modifiche a questi tag non sono salvate. Vuoi lasciarle perdere?')) {
+  if (tagsChanged() && !confirm('Le modifiche a questi tag non sono salvate. Vuoi lasciarle perdere?')) {
     e.target.value = e.target.dataset.open;
     return;
   }
@@ -1027,51 +1032,17 @@ $('#tlCategory').addEventListener('change', (e) => {
   openTagList();
 });
 
-// --- Conferma per eliminare un brano o riportarlo nel Limbo ---
-const delDialog = $('#del');
-let asking = null; // operazione da confermare: { title, again, button, run }
+// Un solo avviso del browser prima di chiudere o ricaricare la pagina, se c'è qualcosa da perdere:
+// caricamenti in corso o in pausa, file in sostituzione, modifiche non salvate. Il testo lo sceglie il browser.
+// Le bozze salvate non contano: stanno nel database.
+window.addEventListener('beforeunload', (e) => {
+  if (adminSection.hidden) return;
+  if (!uploading() && !changingFile && !wizChanged() && !tagsChanged()) return;
+  e.preventDefault();
+  e.returnValue = true;
+});
 
-// Due conferme: la prima spiega che cosa succede, la seconda chiede di nuovo prima di farlo.
-function ask(request) {
-  asking = { ...request, sure: false };
-  $('#dTitle').textContent = request.title;
-  $('#dText').textContent = request.text;
-  $('#dConfirm').textContent = request.button;
-  $('#dStatus').textContent = '';
-  delDialog.showModal();
-}
-
-async function confirmAsked() {
-  const buttons = [$('#dConfirm'), $('#dCancel')];
-  if (!asking.sure) {
-    asking.sure = true;
-    $('#dTitle').textContent = 'Conferma di nuovo';
-    $('#dText').textContent = asking.again;
-    $('#dConfirm').textContent = `Sì, ${asking.button[0].toLowerCase()}${asking.button.slice(1)}`;
-    // Una pausa breve: un doppio clic non deve valere come due conferme.
-    $('#dConfirm').disabled = true;
-    setTimeout(() => { $('#dConfirm').disabled = false; }, 800);
-    $('#dCancel').focus();
-    return;
-  }
-  buttons.forEach((b) => { b.disabled = true; });
-  $('#dStatus').textContent = '';
-  try {
-    const message = await asking.run();
-    delDialog.close();
-    toast(message);
-  } catch (err) {
-    $('#dStatus').textContent = err.message;
-  }
-  buttons.forEach((b) => { b.disabled = false; });
-  loadSongs();
-}
-
-$('#dConfirm').addEventListener('click', confirmAsked);
-$('#dCancel').addEventListener('click', () => delDialog.close());
-// Esc non chiude mentre l'operazione è in corso.
-delDialog.addEventListener('cancel', (e) => { if ($('#dCancel').disabled) e.preventDefault(); });
-
+// --- Eliminare un brano o riportarlo nel Limbo ---
 // Toglie un brano dal catalogo senza eliminarlo: si può correggere e pubblicare di nuovo.
 function askLimbo(id) {
   const song = songs.find((s) => s.id === id);
@@ -1081,6 +1052,7 @@ function askLimbo(id) {
     text: 'Il brano sparirà dal sito e non sarà più in vendita finché non lo pubblichi di nuovo. Chi lo ha comprato potrà ancora scaricarlo.',
     again: `Vuoi davvero togliere "${song.title}" dal sito e riportarlo nel Limbo?`,
     button: 'Riporta nel Limbo',
+    onEnd: loadSongs,
     run: async () => {
       const { clean } = await callFunction('publish-song', { songId: id, publish: false });
       if (currentSong()?.id === id) stopSong();
@@ -1108,6 +1080,7 @@ async function askDelete(id) {
         : 'Il brano sparirà dal sito. I suoi file, compresa la versione strumentale, e i suoi ascolti saranno cancellati per sempre.',
     again: `Vuoi davvero ${count ? 'togliere' : 'eliminare'} "${song.title}"? Non si può annullare.`,
     button: count ? 'Togli dal sito' : 'Elimina per sempre',
+    onEnd: loadSongs,
     run: async () => {
       const { kept, clean } = await callFunction('delete-song', { songId: id });
       await dropDraft(id).catch((err) => console.warn('Bozza non eliminata:', err));
@@ -1174,10 +1147,12 @@ function paintKind() {
   paintCopy();
 }
 
+const wizChanged = () => !!wizItem && (!!wizCover || formState() !== wizOpened);
+
 // La X chiude subito solo se non c'è nulla da perdere.
 function leaveWiz() {
   if ($('#wFields').disabled) return; // salvataggio in corso
-  if (wizCover || formState() !== wizOpened) $('#leave').showModal();
+  if (wizChanged()) $('#leave').showModal();
   else closeWiz();
 }
 
@@ -1405,7 +1380,7 @@ async function pickLrc(file) {
     toast('Questo file non contiene tempi: serve un .lrc.');
     return;
   }
-  $('#wLrc').value = text.trim();
+  $('#wLrc').value = cleanLrc(text);
   if (!$('#wL').value.trim()) $('#wL').value = plainText(text);
 }
 
@@ -1514,7 +1489,7 @@ async function saveDetails(song, values, newCover, status) {
 // Ciò che c'è nella scheda, anche se incompleto.
 function formValues() {
   const instrumental = $('#wInstr').checked;
-  const synced = instrumental ? '' : $('#wLrc').value.trim();
+  const synced = instrumental ? '' : cleanLrc($('#wLrc').value);
   return {
     is_instrumental: instrumental,
     title: $('#wT').value.trim(),
