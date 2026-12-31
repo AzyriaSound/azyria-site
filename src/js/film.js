@@ -28,12 +28,13 @@ export function setupFilm() {
   window.addEventListener('azyria:play', () => { film.muted = true; });
   // Il filmato suona e si muove solo quando si guarda la home.
   const watch = () => {
-    if (film.closest('[hidden]')) {
+    if (document.hidden || film.closest('[hidden]')) {
       film.pause();
       film.muted = true;
     } else if (!still && !film.ended) film.play().catch(() => {}); // se il browser non lo permette resta l'immagine
   };
   window.addEventListener('azyria:page', watch);
+  document.addEventListener('visibilitychange', watch);
   watch();
   paint();
 }

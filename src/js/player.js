@@ -18,6 +18,9 @@ let repeat = 'off'; // off | all | one
 let lyrics = null; // testo che scorre con la musica
 let resumeAt = 0; // punto da cui riprendere un brano ripristinato
 let waiting = null; // brano di cui si aspetta l'indirizzo: { play } dice se poi deve partire
+let prepared = null; // prossimo brano: { id, url, at, warm }, pronto prima che finisca quello in corso
+let retried = null; // brano già ricaricato dopo un errore, e il punto in cui era
+let failures = 0; // brani saltati di fila
 let streamUrl = (song) => publicUrl('stream', song.stream_path);
 let counting = true; // gli ascolti dal backoffice non si contano
 
@@ -169,7 +172,8 @@ function load(song) {
     audio.src = url;
     audio.playbackRate = Number($('#nSpeed').value);
   };
-  const url = streamUrl(song);
+  // Un indirizzo già pronto fa partire il brano subito: a schermo spento il telefono non aspetta.
+  const url = (prepared?.id === song.id && fresh(prepared) && prepared.url) || streamUrl(song);
   if (typeof url === 'string') { ready(url); return; }
 
   // Brano privato: l'indirizzo arriva dal server. Intanto quello di prima tace.
@@ -188,6 +192,31 @@ function load(song) {
   });
 }
 
+// Gli indirizzi privati valgono un'ora.
+const fresh = ({ at }) => Date.now() - at < 50 * 60 * 1000;
+
+function followingIndex() {
+  if (qi < 0 || repeat === 'one') return -1;
+  if (qi < queue.length - 1) return qi + 1;
+  return repeat === 'all' ? 0 : -1;
+}
+
+// Prima l'indirizzo del prossimo brano, poi, verso la fine di quello in corso, anche i suoi primi secondi.
+function prepareNext() {
+  const song = find(queue[followingIndex()]);
+  if (!song) return;
+  if (prepared?.id !== song.id || !fresh(prepared)) {
+    const mine = prepared = { id: song.id, url: null, at: Date.now(), warm: null };
+    Promise.resolve(streamUrl(song)).then((url) => { mine.url = url; })
+      .catch((err) => console.warn('Prossimo brano non preparato:', err));
+  }
+  if (prepared.url && !prepared.warm && audio.duration - audio.currentTime < 30 && !navigator.connection?.saveData) {
+    prepared.warm = new Audio();
+    prepared.warm.preload = 'auto';
+    prepared.warm.src = prepared.url;
+  }
+}
+
 function silence() {
   audio.pause();
   audio.removeAttribute('src');
@@ -203,11 +232,26 @@ function playAt(i) {
   changed();
 }
 
+// Ricarica il brano in corso e lo riporta dov'era: dopo un errore o un indirizzo scaduto.
+function reload() {
+  const at = audio.currentTime || resumeAt;
+  const kept = listen;
+  prepared = null;
+  load(currentSong());
+  resumeAt = at;
+  listen = { ...kept, lastTime: null };
+}
+
 function start() {
-  if (waiting) { waiting.play = true; return; }
+  if (audio.error && currentSong()) reload();
+  // Su iPhone la musica suona anche con la suoneria spenta e a schermo bloccato.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* non supportata */ }
+  if (waiting) { waiting.play = true; tellState('playing'); return; }
   audio.play().catch((err) => {
     // Cambiare brano in fretta interrompe il precedente: non è un errore.
-    if (err.name !== 'AbortError') console.warn('Riproduzione bloccata:', err);
+    if (err.name === 'AbortError') return;
+    console.warn('Riproduzione bloccata:', err);
+    if (audio.paused) tellState('paused');
   });
 }
 
@@ -241,8 +285,93 @@ function onEnded() {
     startListen(currentSong());
     audio.currentTime = 0;
     start();
-  } else if (qi < queue.length - 1) playAt(qi + 1);
-  else if (repeat === 'all') playAt(0);
+  } else if (followingIndex() >= 0) playAt(followingIndex());
+}
+
+// Con il telefono in tasca nessuno può ripremere play: prima si riprova, poi si passa al brano dopo.
+function onError() {
+  const song = currentSong();
+  if (!audio.getAttribute('src') || !song) return;
+  if (audio.paused || !navigator.onLine) { // senza rete si riparte quando torna
+    toast('Brano non disponibile in questo momento');
+  } else if (retried?.id !== song.id) {
+    retried = { id: song.id, at: audio.currentTime || resumeAt };
+    start();
+  } else {
+    toast('Brano non disponibile in questo momento');
+    if (followingIndex() >= 0 && ++failures < queue.length) playAt(followingIndex());
+    else audio.pause();
+  }
+}
+
+function onOnline() {
+  if (!currentSong() || waiting || audio.paused || (!audio.error && audio.readyState > 2)) return;
+  reload();
+  start();
+}
+
+// --- Controlli del dispositivo: notifica e schermata di blocco sui telefoni, tasti e pannelli multimediali sui computer ---
+const session = navigator.mediaSession;
+
+function tellState(state) {
+  if (session) session.playbackState = state;
+}
+
+// Senza la posizione la barra di avanzamento del dispositivo non compare o resta ferma.
+function tellPosition() {
+  if (!session?.setPositionState) return;
+  const { duration, currentTime, playbackRate } = audio;
+  try {
+    if (duration > 0 && Number.isFinite(duration)) {
+      session.setPositionState({ duration, playbackRate, position: Math.min(currentTime, duration) });
+    } else session.setPositionState();
+  } catch { /* valori non ancora pronti */ }
+}
+
+let told = ''; // si ripete solo quando cambia: su alcuni telefoni la notifica lampeggia
+function tellSong(song) {
+  if (!session) return;
+  const image = song && (coverUrl(song) || `${location.origin}/img/icon-180.png`);
+  const now = song ? [song.id, song.title, song.artist, image].join('\n') : '';
+  if (now === told) return;
+  told = now;
+  session.metadata = song ? new MediaMetadata({
+    title: song.title,
+    artist: song.artist,
+    album: 'KIKI – Slopify the Air',
+    artwork: [{ src: image, sizes: coverUrl(song) ? '512x512' : '180x180' }],
+  }) : null;
+}
+
+function setupDevice() {
+  if (!session) return;
+  const actions = {
+    play: start,
+    pause: () => audio.pause(),
+    stop: () => audio.pause(),
+    previoustrack: previous,
+    nexttrack: next,
+    seekto: (d) => {
+      if (d.fastSeek && audio.fastSeek) audio.fastSeek(d.seekTime);
+      else seekTo(d.seekTime);
+    },
+  };
+  // Su iPhone e Mac i salti di 10 secondi prenderebbero il posto di brano precedente e successivo.
+  if (!/^(Mac|iP)/.test(navigator.platform)) {
+    actions.seekbackward = (d) => seekTo(audio.currentTime - (d.seekOffset || 10));
+    actions.seekforward = (d) => seekTo(audio.currentTime + (d.seekOffset || 10));
+  }
+  for (const [name, handler] of Object.entries(actions)) {
+    try { session.setActionHandler(name, handler); } catch { /* non supportata */ }
+  }
+  for (const event of ['loadedmetadata', 'durationchange', 'playing', 'pause', 'seeked', 'ratechange', 'emptied']) {
+    audio.addEventListener(event, tellPosition);
+  }
+  audio.addEventListener('play', () => tellState('playing'));
+  // Tra un brano e l'altro non è una vera pausa: il telefono non deve chiudere i controlli.
+  audio.addEventListener('pause', () => {
+    if (!audio.ended || (repeat !== 'one' && followingIndex() < 0)) tellState('paused');
+  });
 }
 
 const seekTo = (seconds) => {
@@ -317,6 +446,8 @@ function paintSong() {
     $('#pSub').textContent = 'Azyria';
     $('#pTags').replaceChildren();
     $('#pCover').src = '/favicon.svg';
+    tellSong(null);
+    tellState('none');
     return;
   }
   $('#pTitle').textContent = $('#nTitle').textContent = song.title;
@@ -330,15 +461,7 @@ function paintSong() {
   document.querySelectorAll('#catalog article').forEach((card) =>
     card.classList.toggle('playing', card.id === 'c' + song.id)
   );
-
-  if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: song.title,
-      artist: song.artist,
-      album: 'KIKI – Slopify the Air',
-      artwork: song.cover_path ? [{ src: coverUrl(song) }] : [],
-    });
-  }
+  tellSong(song);
 }
 
 function paintQueue() {
@@ -439,9 +562,8 @@ export function setupPlayer(published, visibleIds, { stream, count = true } = {}
   audio.addEventListener('pause', () => { paintPlaying(); remember(); });
   audio.addEventListener('seeking', () => { listen.lastTime = null; });
   audio.addEventListener('ended', onEnded);
-  audio.addEventListener('error', () => {
-    if (audio.getAttribute('src')) toast('Brano non disponibile in questo momento');
-  });
+  audio.addEventListener('error', onError);
+  window.addEventListener('online', onOnline);
   audio.addEventListener('loadedmetadata', () => {
     if (resumeAt) audio.currentTime = resumeAt;
     resumeAt = 0;
@@ -452,6 +574,9 @@ export function setupPlayer(published, visibleIds, { stream, count = true } = {}
   audio.addEventListener('timeupdate', () => {
     trackListen();
     paintTime();
+    if (!audio.paused) prepareNext();
+    if (retried?.id !== currentSong()?.id || audio.currentTime > retried.at + 5) retried = null;
+    if (audio.currentTime > 5) failures = 0;
     if (Math.abs(audio.currentTime - lastSaved) > 5) {
       lastSaved = audio.currentTime;
       remember();
@@ -511,20 +636,7 @@ export function setupPlayer(published, visibleIds, { stream, count = true } = {}
   probe.volume = 0.5;
   $('#nVolumeBox').hidden = $('#pVolumeBox').hidden = $('#pVolumeOpen').hidden = probe.volume !== 0.5;
 
-  if ('mediaSession' in navigator) {
-    const actions = {
-      play: start,
-      pause: () => audio.pause(),
-      previoustrack: previous,
-      nexttrack: next,
-      seekto: (d) => seekTo(d.seekTime),
-      seekbackward: (d) => seekTo(audio.currentTime - (d.seekOffset || 10)),
-      seekforward: (d) => seekTo(audio.currentTime + (d.seekOffset || 10)),
-    };
-    for (const [name, handler] of Object.entries(actions)) {
-      try { navigator.mediaSession.setActionHandler(name, handler); } catch { /* non supportata */ }
-    }
-  }
+  setupDevice();
 
   // Tastiera: spazio per play e pausa, frecce per spostarsi di 10 secondi.
   document.addEventListener('keydown', (e) => {
