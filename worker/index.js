@@ -3,7 +3,7 @@
 // Tutto il resto del sito è servito da Cloudflare senza passare da questo codice.
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../src/js/config.js';
 import { AUTOMATIC_LANGUAGES, LANGUAGES, languageName, songLines } from '../src/js/lyrics.js';
-import { englishName, setTagLists, tagLabel } from '../src/js/tags.js';
+import { englishName, setTagLists, sortTags, tagLabel } from '../src/js/tags.js';
 import { escapeHtml as escape } from '../src/js/text.js';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -35,7 +35,7 @@ const shorten = (text, max) => text.length > max ? `${text.slice(0, max - 1).tri
 
 function describe(song) {
   const time = song.duration_s && `${Math.floor(song.duration_s / 60)}:${String(song.duration_s % 60).padStart(2, '0')}`;
-  const facts = [...new Set((song.tags ?? []).map(tagLabel).map((tag) => englishName(tag) ?? tag)), time].filter(Boolean).join(' · ');
+  const facts = [...new Set(sortTags(song.tags ?? []).map(tagLabel).map((tag) => englishName(tag) ?? tag)), time].filter(Boolean).join(' · ');
   const story = (song.story ?? '').replace(/\s+/g, ' ').trim();
   return shorten([facts, story].filter(Boolean).join(' — ') || 'Listen on KIKI – Slopify the Air.', 200);
 }

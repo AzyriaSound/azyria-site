@@ -41,6 +41,16 @@ const INSTRUMENTAL = 'Strumentale';
 
 // groups: titoletti che si vedono solo nel backoffice. mixed: nel catalogo i gruppi si fondono in ordine alfabetico.
 export const CATEGORIES = [
+  { name: 'Lingua', tags: [...FIRST_LANGUAGES, ...OTHER_LANGUAGES].map(([, tag]) => tag) },
+  {
+    name: 'Dialetto',
+    mixed: true,
+    groups: {
+      Nord: az('Valdostano, Piemontese, Genovese, Milanese, Bergamasco, Trentino, Ladino, Veneto, Friulano, Triestino, Emiliano, Romagnolo'),
+      Centro: az('Toscano, Umbro, Marchigiano, Romanesco'),
+      'Sud e isole': az('Abruzzese, Molisano, Napoletano, Barese, Salentino, Lucano, Calabrese, Siciliano, Sardo'),
+    },
+  },
   { name: 'Genere', tags: az('Pop, Rock, Hip Hop, Rap, Trap, R&B, Soul, Funk, Jazz, Blues, Elettronica, House, Techno, Trance, Drum and Bass, Dubstep, Ambient, Metal, Punk, Indie, Alternative, Folk, Country, Reggae, Dub, Ska, Latin, Afrobeats, Disco, Classica, Opera, Gospel, World, Cantautorato, Colonna sonora, New Age, Sperimentale') },
   {
     name: 'Generi intermedi',
@@ -66,16 +76,6 @@ export const CATEGORIES = [
     },
   },
   { name: 'Mood', tags: az('Felice, Energico, Euforico, Motivante, Romantico, Sensuale, Dolce, Nostalgico, Malinconico, Triste, Rabbioso, Ribelle, Oscuro, Inquietante, Misterioso, Epico, Drammatico, Rilassante, Sereno, Sognante, Ipnotico, Introspettivo, Ironico, Speranzoso') },
-  { name: 'Lingua', tags: [...FIRST_LANGUAGES, ...OTHER_LANGUAGES].map(([, tag]) => tag) },
-  {
-    name: 'Dialetto',
-    mixed: true,
-    groups: {
-      Nord: az('Valdostano, Piemontese, Genovese, Milanese, Bergamasco, Trentino, Ladino, Veneto, Friulano, Triestino, Emiliano, Romagnolo'),
-      Centro: az('Toscano, Umbro, Marchigiano, Romanesco'),
-      'Sud e isole': az('Abruzzese, Molisano, Napoletano, Barese, Salentino, Lucano, Calabrese, Siciliano, Sardo'),
-    },
-  },
   { name: 'Spiritualità ed esoterismo', tags: az('Misticismo, Esoterismo, Sciamanesimo, Ayahuasca, Piante Sacre, Icaros, Medicine Music, Cerimonia, Rituale, Mantra, Kirtan, Meditazione, Trance Sciamanica, Alchimia, Ermetismo, Gnosticismo, Cabala, Tarocchi, Astrologia, Numerologia, Magia, Paganesimo, Sufismo, Buddhismo, Induismo, Guarigione, Risveglio, Natura Sacra, Cosmo') },
   { name: 'Tipo di brano', tags: az('Originale, Cover, Remix, Strumentale, Acustico, Live, Demo, A cappella, Duetto, Parlato, Radio Edit, Versione estesa, Intro, Interludio, Colonna sonora (tipo di brano), Brano su richiesta') },
   { name: 'Tema del testo', tags: az('Amore, Amicizia, Famiglia, Libertà, Società, Politica, Satira, Natura, Viaggio, Morte e Rinascita, Lavoro, Città') },
