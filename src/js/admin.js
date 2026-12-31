@@ -3,6 +3,7 @@ import { fetchEventTypes, fetchTagLists, publicUrl, supabase } from './api.js';
 import { cleanLrc, hasTimes, languageOptions, parseLrc } from './lyrics.js';
 import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-files.js';
 import { allTags, categoryOf, CATEGORIES, cleanTags, englishName, isFixed, mainTag, needsVoice, OTHER, songTags, setTagLists, sortTags, tagKey, tagLabel } from './tags.js';
+import { searchFor, setupSearch } from './search.js';
 import { ORDERS } from './song-order.js';
 import { escapeHtml as esc } from './text.js';
 import { el, ICON, LOGO_COVER, toast } from './ui.js';
@@ -33,6 +34,7 @@ const menuPanel = $('#menu-panel');
 // --- Stato ---
 let songs = []; // tutti i brani in limbo e pubblicati, senza quelli eliminati
 let order = 'newest'; // ordine degli elenchi dei brani
+let query = ''; // testo cercato negli elenchi
 let drafts = new Map(); // bozze dei brani pubblicati, per id del brano
 let wizItem = null; // brano aperto nella scheda di modifica
 let changingFile = false; // sostituzione di un file già sul sito
@@ -432,17 +434,38 @@ async function loadSongs() {
 // Tutti gli elenchi, e la musica, seguono l'ordine scelto.
 function paintSongs() {
   songs.sort(ORDERS[order]);
-  const limbo = songs.filter((s) => s.status === 'limbo');
-  const published = songs.filter((s) => s.status === 'published');
-  $('#limboN').textContent = limbo.length;
-  $('#limboEmpty').classList.toggle('hidden', limbo.length > 0);
-  $('#publishedN').textContent = published.length;
-  $('#limbo').innerHTML = limbo.map((s) => songItem(s, 'Controlla e pubblica')).join('');
-  $('#published').innerHTML = published.map((s) => songItem(s, 'Modifica')).join('');
+  paintLists();
   loadInstrumentals();
   refreshPlayer();
+}
+
+const shown = () => songs.filter(searchFor(query)); // i brani che corrispondono alla ricerca
+
+function paintLists() {
+  const found = shown();
+  for (const [status, action, none] of [
+    ['limbo', 'Controlla e pubblica', 'Il Limbo è vuoto.'],
+    ['published', 'Modifica', 'Nessun brano pubblicato.'],
+  ]) {
+    const all = songs.filter((s) => s.status === status).length;
+    const list = found.filter((s) => s.status === status);
+    $(`#${status}N`).textContent = query.trim() ? `${list.length} di ${all}` : all;
+    $(`#${status}`).innerHTML = list.map((s) => songItem(s, action)).join('');
+    $(`#${status}Empty`).textContent = all ? 'Nessun brano corrisponde alla ricerca.' : none;
+    $(`#${status}Empty`).classList.toggle('hidden', list.length > 0);
+  }
   paintPreview();
   paintPicks();
+}
+
+// La ricerca è una sola per i due elenchi, come l'ordine.
+const searchFields = [...document.querySelectorAll('.song-search')];
+for (const field of searchFields) {
+  setupSearch(field, (text) => {
+    query = text;
+    for (const other of searchFields) if (other !== field) other.value = text;
+    paintLists();
+  });
 }
 
 const sortMenus = [...document.querySelectorAll('.song-sort')];
@@ -538,7 +561,7 @@ async function loadLimboCovers() {
 }
 
 // I brani di una sezione che si possono ascoltare, nell'ordine in cui si vedono.
-const listOf = (status) => songs.filter((s) => s.status === status && s.stream_path).map((s) => s.id);
+const listOf = (status) => shown().filter((s) => s.status === status && s.stream_path).map((s) => s.id);
 
 function togglePreview(id) {
   if (toggleSong(id)) return;
@@ -553,6 +576,7 @@ function togglePreview(id) {
 function playInList(id) {
   const ids = listOf(songs.find((s) => s.id === id).status);
   if (ids.includes(id)) playList(ids, ids.indexOf(id));
+  else playList([id]); // nascosto dalla ricerca
 }
 
 // Nell'elenco il brano in corso ha il contorno giallo e il tasto pausa.
@@ -1076,6 +1100,7 @@ function waitForQueue(id) {
 
 setupBulk({
   songs: () => songs,
+  shown,
   drafts: () => drafts,
   busy: () => changingFile || savingTagList,
   reload: loadSongs,

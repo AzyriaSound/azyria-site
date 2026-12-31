@@ -7,6 +7,7 @@ import { markPlaying, playList, setupPlayer, toggleSong } from './player.js';
 import { paintLikes, setupLibrary } from './library.js';
 import { openSongCard, setupSongCard } from './song-card.js';
 import { allTags, byName, categoryOf, songTags, usedCategories } from './tags.js';
+import { searchFor, setupSearch } from './search.js';
 import { ORDERS } from './song-order.js';
 import { escapeHtml as esc } from './text.js';
 import { $, coverUrl, el, ICON } from './ui.js';
@@ -18,6 +19,7 @@ let activeTags = new Set();
 let everyTag = false; // più filtri insieme: false = or, ne basta uno; true = and, servono tutti
 let openCategory = null; // categoria di filtri aperta
 let order = 'newest'; // ordine del catalogo
+let query = ''; // testo cercato
 
 // --- Init ---
 async function init() {
@@ -32,6 +34,7 @@ async function init() {
   setupFilters();
   setupFilterArrows();
   setupSort();
+  setupSearch($('#search'), (text) => { query = text; applyFilter(); });
   loadStats();
   openSharedSong();
 }
@@ -53,8 +56,9 @@ function setupSort() {
 
 function applyFilter() {
   const wanted = [...activeTags];
-  visibleSongs = allSongs.filter(({ tags }) =>
-    !wanted.length || wanted[everyTag ? 'every' : 'some']((tag) => tags.includes(tag))).sort(ORDERS[order]);
+  const found = searchFor(query);
+  visibleSongs = allSongs.filter((song) => found(song)
+    && (!wanted.length || wanted[everyTag ? 'every' : 'some']((tag) => song.tags.includes(tag)))).sort(ORDERS[order]);
   renderFilters();
   renderCatalog();
 }
@@ -156,7 +160,11 @@ function renderCatalog() {
   if (!container) return;
 
   if (count) count.textContent = t(visibleSongs.length === 1 ? '{n} song' : '{n} songs', { n: visibleSongs.length });
-  if (empty) empty.classList.toggle('hidden', visibleSongs.length > 0);
+  if (empty) {
+    empty.classList.toggle('hidden', visibleSongs.length > 0);
+    empty.textContent = t(!query.trim() ? 'No songs match these filters.'
+      : activeTags.size ? 'No songs match your search and filters.' : 'No songs match your search.');
+  }
 
   container.innerHTML = visibleSongs.map(s => `
     <article id="c${s.id}" class="song">

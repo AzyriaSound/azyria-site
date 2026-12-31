@@ -5,14 +5,13 @@ import { $, el } from './ui.js';
 
 const dialog = $('#byTag');
 const tags = new Set(); // tag scelti nella finestra
-let app; // { songs, picked, select }: vedi setupTagSelect
+let app; // { songs, shown, picked, select }: vedi setupTagSelect
 let list = []; // brani dell'elenco da cui si è aperta: [brano, i suoi tag]
 let every = false; // true: and, false: or
 
 const songsOf = (status) => {
-  const songs = app.songs();
-  const known = allTags(songs);
-  return songs.filter((song) => song.status === status).map((song) => [song, songTags(song, known)]);
+  const known = allTags(app.songs());
+  return app.shown().filter((song) => song.status === status).map((song) => [song, songTags(song, known)]);
 };
 
 export function paintTagSelect() {
@@ -63,7 +62,7 @@ function paint() {
   $('#btApply').textContent = found.length ? `Seleziona ${count(found.length)}` : 'Seleziona';
 }
 
-// songs(): i brani. picked(): quanti sono già selezionati. select(brani): li aggiunge alla selezione.
+// songs(): i brani. shown(): quelli in elenco. picked(): quanti sono già selezionati. select(brani): li aggiunge alla selezione.
 export function setupTagSelect(options) {
   app = options;
   for (const button of document.querySelectorAll('[data-by-tag]')) {

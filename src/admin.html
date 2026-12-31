@@ -79,6 +79,7 @@
 
       <p id="upload-status" role="status" class="text-sm text-zinc-400 mt-3"></p>
 
+      <input type="search" class="song-search fld" style="margin-top:.75rem" aria-label="Cerca nel Limbo" placeholder="Cerca: titolo, tag, testo…" autocomplete="off" enterkeyhint="search">
       <div class="flex flex-wrap items-center gap-2 mt-3 text-sm text-zinc-400">
         <span id="pick-limbo">Seleziona</span>
         <button type="button" class="chip disabled:opacity-50" data-pick="all" data-list="limbo" aria-describedby="pick-limbo"></button>
@@ -90,7 +91,7 @@
       </select></label>
       </div>
       <ul id="limbo" class="space-y-2 mt-3"></ul>
-      <p id="limboEmpty" class="hidden text-zinc-500 text-center py-6">Il Limbo è vuoto.</p>
+      <p id="limboEmpty" class="hidden text-zinc-500 text-center py-6"></p>
 
       <details class="mt-3 text-xs text-zinc-400">
         <summary class="cursor-pointer">Come vengono letti i file</summary>
@@ -104,6 +105,7 @@
     <section class="mt-10" aria-labelledby="h-pub">
       <h2 id="h-pub" class="text-xl font-bold">Brani pubblicati <span id="publishedN" class="tag"></span></h2>
       <p class="text-sm text-zinc-400 mt-1">Le modifiche si vedono subito sul sito e aggiornano anche l’MP3 in vendita.</p>
+      <input type="search" class="song-search fld" style="margin-top:.75rem" aria-label="Cerca tra i brani pubblicati" placeholder="Cerca: titolo, tag, testo…" autocomplete="off" enterkeyhint="search">
       <div class="flex flex-wrap items-center gap-2 mt-3 text-sm text-zinc-400">
         <span id="pick-published">Seleziona</span>
         <button type="button" class="chip disabled:opacity-50" data-pick="all" data-list="published" aria-describedby="pick-published"></button>
@@ -115,6 +117,7 @@
       </select></label>
       </div>
       <ul id="published" class="space-y-2 mt-3"></ul>
+      <p id="publishedEmpty" class="hidden text-zinc-500 text-center py-6"></p>
     </section>
 
     <section class="mt-10" aria-labelledby="h-str">

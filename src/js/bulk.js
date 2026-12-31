@@ -42,10 +42,13 @@ export function paintPicks() {
   const ready = chosen().filter(({ status }) => status === 'limbo').length;
   $('#bulkPublish').hidden = !ready;
   $('#bulkPublish').textContent = `Pubblica (${ready})`;
-  $('#bulkN').textContent = picked.size === 1 ? '1 selezionato' : `${picked.size} selezionati`;
+  const visible = new Set(app.shown().map(({ id }) => id));
+  const hidden = [...picked].filter((id) => !visible.has(id)).length;
+  $('#bulkN').textContent = (picked.size === 1 ? '1 selezionato' : `${picked.size} selezionati`)
+    + (hidden ? ` · ${hidden} nascosti` : '');
 }
 
-const pickList = ({ dataset }) => app.songs().filter((song) =>
+const pickList = ({ dataset }) => app.shown().filter((song) =>
   song.status === dataset.list && (dataset.pick === 'all' || !hasOwnTags(song)));
 
 // --- Finestra ---
@@ -220,7 +223,7 @@ function apply() {
   paintPicks();
 }
 
-// songs() e drafts(): i dati attuali. busy(): un altro salvataggio è in corso.
+// songs() e drafts(): i dati attuali. shown(): i brani che la ricerca lascia in elenco. busy(): un altro salvataggio è in corso.
 // save(id, change, say): applica le modifiche a brano, MP3 e bozza. reload(): rilegge gli elenchi.
 export function setupBulk(options) {
   app = options;
@@ -241,6 +244,7 @@ export function setupBulk(options) {
   }
   setupTagSelect({
     songs: app.songs,
+    shown: app.shown,
     picked: () => picked.size,
     select(list) {
       for (const { id } of list) picked.add(id);
