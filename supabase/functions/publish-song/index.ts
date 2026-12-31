@@ -42,8 +42,15 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (!adminRow) return json({ error: 'Accesso negato' }, 403);
 
-    const { songId, publish = true } = await req.json();
+    const { songId, publish = true, publishedAt } = await req.json();
     if (!songId) return json({ error: 'songId mancante' }, 400);
+
+    // Pubblicando più brani insieme la data arriva dal backoffice: così l'ordine scelto vale anche
+    // se uno va ripetuto. Cinque minuti di tolleranza per gli orologi non precisi.
+    const date = publishedAt === undefined ? new Date() : new Date(publishedAt);
+    if (!(date.getTime() <= Date.now() + 5 * 60_000)) {
+      return json({ error: 'Data di pubblicazione non valida: controlla l’orologio del computer' }, 400);
+    }
 
     // Client con service_role per operazioni privilegiate
     const adminClient = createClient(
@@ -138,7 +145,7 @@ Deno.serve(async (req) => {
         cover_path: coverPath,
         status: 'published',
         // Un brano che torna online riprende il suo posto nel catalogo.
-        published_at: song.published_at ?? new Date().toISOString(),
+        published_at: song.published_at ?? date.toISOString(),
       })
       .eq('id', songId);
     if (updErr) throw updErr;

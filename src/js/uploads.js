@@ -76,8 +76,8 @@ function tools(job) {
 }
 
 // --- Coda: un brano alla volta ---
-// kind 'tag': aggiorna un brano già sul sito, e una volta iniziato si porta a termine.
-export function addUpload(name, run, { onEnd, kind } = {}) {
+// kind: 'upload' oppure 'tag' e 'publish', che lavorano su un brano già nel backoffice. Vedi KINDS.
+export function addUpload(name, run, { onEnd, kind = 'upload' } = {}) {
   const job = { name, run, onEnd, kind, state: 'waiting', text: 'In attesa', progress: 0, control: new AbortController() };
   if (!uploading()) clearEnded();
   job.row = jobRow(job);
@@ -156,20 +156,36 @@ export function cancelUploads() {
   for (const job of open()) cancelJob(job);
 }
 
-const isTag = (job) => job.kind === 'tag';
+// Le operazioni con "whole", una volta iniziate su un brano, si portano a termine.
+const KINDS = {
+  upload: { title: 'Caricamento', ended: 'terminato', cancel: 'Annulla il caricamento' },
+  tag: {
+    title: 'Modifica dei tag', ended: 'terminata', cancel: 'Annulla la modifica', whole: true,
+    ask: 'la modifica dei tag', note: 'I brani già aggiornati restano così, e quello in corso può finire. Gli altri tengono i tag di prima.',
+    done: 'Modifica dei tag annullata.',
+  },
+  publish: {
+    title: 'Pubblicazione', ended: 'terminata', cancel: 'Annulla la pubblicazione', whole: true,
+    ask: 'la pubblicazione', note: 'I brani già pubblicati restano sul sito, e quello in corso può finire. Gli altri restano nel Limbo.',
+    done: 'Pubblicazione annullata.',
+  },
+};
+const MIXED = { title: 'Operazioni', ended: 'terminate', cancel: 'Annulla tutto', ask: 'le operazioni', note: 'Ciò che è già finito resta così, e il brano in corso può finire.', done: 'Operazioni annullate.' };
+const kindOf = (list) => (list.every(({ kind }) => kind === list[0]?.kind) ? KINDS[list[0]?.kind ?? 'upload'] : MIXED);
 
 // Mentre si decide, i caricamenti vanno avanti.
 function askCancel(asked) {
   const one = asked.length === 1 && asked[0];
-  if (asked.every(isTag)) {
+  const kind = kindOf(asked);
+  if (kind.ask) {
     ask({
-      title: one ? `Annullare la modifica dei tag di "${one.name}"?` : `Annullare la modifica dei tag di ${asked.length} brani?`,
-      text: 'I brani già aggiornati restano così, e quello in corso può finire. Gli altri tengono i tag di prima.',
-      button: 'Annulla la modifica',
+      title: one ? `Annullare ${kind.ask} di "${one.name}"?` : `Annullare ${kind.ask} di ${asked.length} brani?`,
+      text: kind.note,
+      button: kind.cancel,
       cancel: 'Continua',
       run: () => {
         asked.forEach(cancelJob);
-        return 'Modifica dei tag annullata.';
+        return kind.done;
       },
     });
     return;
@@ -215,7 +231,7 @@ function paint(job) {
   const [line, text, bar] = job.row.children;
   const action = line.lastElementChild;
   const failed = job.state === 'failed';
-  action.hidden = !failed && (isTag(job) ? job.state !== 'waiting' : !OPEN.includes(job.state));
+  action.hidden = !failed && (KINDS[job.kind].whole ? job.state !== 'waiting' : !OPEN.includes(job.state));
   action.textContent = failed ? 'Riprova' : '×';
   action.setAttribute('aria-label', `${failed ? 'Riprova' : 'Annulla'}: ${job.name}`);
   text.textContent = paused && job.state === 'running' ? `In pausa · ${job.text}` : job.text;
@@ -231,9 +247,9 @@ function paintTotal() {
   const failed = counted.filter(({ state }) => state === 'failed').length;
   const active = uploading();
   const total = counted.reduce((sum, { state, progress }) => sum + (state === 'failed' ? 1 : progress), 0) / (counted.length || 1);
-  const tags = jobs.length > 0 && jobs.every(isTag);
-  $('#uTitle').textContent = (tags ? 'Modifica dei tag ' : 'Caricamento ') + (active ? (paused ? 'in pausa' : 'in corso') : tags ? 'terminata' : 'terminato');
-  $('#uCancel').textContent = tags ? 'Annulla la modifica' : 'Annulla il caricamento';
+  const kind = kindOf(jobs);
+  $('#uTitle').textContent = `${kind.title} ${active ? (paused ? 'in pausa' : 'in corso') : kind.ended}`;
+  $('#uCancel').textContent = kind.cancel;
   $('#uCount').textContent = [`${done} di ${counted.length} completati`, active && `${Math.round(total * 100)}%`,
     failed && `${failed} non riusciti`].filter(Boolean).join(' · ');
   $('#uTotal').value = total;

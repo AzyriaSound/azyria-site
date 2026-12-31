@@ -164,12 +164,37 @@
   </section>
 </main>
 
-<!-- Più brani insieme (js/bulk.js) -->
+<!-- Più brani insieme (js/bulk.js e js/bulk-publish.js) -->
 <div id="bulkBar" hidden class="bulk-bar">
-  <p id="bulkN" role="status" class="font-bold grow whitespace-nowrap"></p>
-  <button type="button" id="bulkOpen" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition">Modifica i tag</button>
-  <button type="button" id="bulkClear" class="chip" aria-label="Deseleziona tutti i brani">×</button>
+  <p id="bulkN" role="status" class="font-bold grow whitespace-nowrap basis-[calc(100%-4rem)] sm:basis-0"></p>
+  <button type="button" id="bulkClear" class="chip sm:order-last" aria-label="Deseleziona tutti i brani">×</button>
+  <button type="button" id="bulkOpen" class="bg-white text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition">Modifica i tag</button>
+  <button type="button" id="bulkPublish" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition"></button>
 </div>
+<dialog id="pub" aria-labelledby="pbTitle" class="m-auto w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
+  <h3 id="pbTitle" class="text-xl font-extrabold"></h3>
+  <div id="pbBlocked" class="rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs p-3 mt-3"></div>
+  <div id="pbOrder">
+    <label class="lbl" for="pbSort">Ordine nel catalogo</label>
+    <select id="pbSort" class="fld">
+      <option value="newest">Dal caricato più di recente</option><option value="oldest">Dal caricato meno di recente</option>
+      <option value="az">Dalla A alla Z</option><option value="za">Dalla Z alla A</option>
+      <option value="hand">Scelto a mano</option>
+    </select>
+    <p class="text-xs text-zinc-400 mt-2">Trascina ⠿ per spostare un brano, oppure scrivi la sua nuova posizione. Il numero 1 esce per ultimo, quindi è il più recente e sta in cima al catalogo.</p>
+    <p class="text-xs font-bold mt-3">▲ In cima al catalogo</p>
+    <ol id="pbList" class="mt-1 space-y-1"></ol>
+    <p class="text-xs font-bold mt-1">▼ Sopra i brani già pubblicati</p>
+  </div>
+  <p id="pbBack" class="text-xs text-zinc-300 mt-3"></p>
+  <div class="sticky -bottom-5 -mx-5 -mb-5 mt-4 p-5 bg-[var(--card)] border-t border-zinc-700">
+    <p id="pbNote" role="status" class="text-sm text-zinc-300"></p>
+    <div class="flex flex-wrap justify-end gap-2 mt-3">
+      <button type="button" id="pbCancel" class="chip">Annulla</button>
+      <button type="button" id="pbApply" class="bg-[var(--accent)] text-black font-bold rounded-full px-5 py-2 text-sm active:scale-95 transition disabled:opacity-50"></button>
+    </div>
+  </div>
+</dialog>
 <dialog id="bulk" aria-labelledby="bTitle" class="m-auto w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 bg-[var(--card)] text-white border border-zinc-700 backdrop:bg-black/75">
   <h3 id="bTitle" class="text-xl font-extrabold"></h3>
   <p id="bSongs" class="text-xs text-zinc-400 mt-1 max-h-16 overflow-y-auto break-words"></p>

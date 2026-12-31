@@ -13,7 +13,8 @@ import { closeSongCard, openSongCard, setupSongCard } from './song-card.js';
 import { driveReady, driveRequest, loadDrive, pickFromDrive } from './drive.js';
 import { encodeMp3 } from './encoder.js';
 import { ask } from './ask.js';
-import { bulkChanged, paintPicks, setupBulk, updatingTags } from './bulk.js';
+import { publishOrderChanged, setupBulkPublish } from './bulk-publish.js';
+import { bulkChanged, paintPicks, setupBulk, updating } from './bulk.js';
 import { addUpload, cancelUploads, noteUpload, uploading } from './uploads.js';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config.js';
 import JSZip from './vendor/jszip.js';
@@ -768,7 +769,7 @@ for (const id of ['#limbo', '#published']) {
     const button = e.target.closest('button');
     if (button?.matches('.wiz-btn')) openWiz(button.dataset.id);
     if (button?.matches('.preview-btn')) togglePreview(button.dataset.id);
-    if (button?.matches('.files-btn, .limbo-btn, .del-btn') && waitForTags(button.dataset.id)) return;
+    if (button?.matches('.files-btn, .limbo-btn, .del-btn') && waitForQueue(button.dataset.id)) return;
     if (button?.matches('.files-btn')) openFiles(button.dataset.id);
     if (button?.matches('.limbo-btn')) askLimbo(button.dataset.id);
     if (button?.matches('.del-btn')) askDelete(button.dataset.id);
@@ -788,7 +789,7 @@ function instrumentalRow(song) {
   const li = inboxRow(song.title, song.instrumental_path ? 'In vendita' : 'Non caricata');
   const text = song.instrumental_path ? 'Cambia MP3' : 'Carica MP3';
   const label = filePicker(text, `${text} strumentale di ${song.title}`, MP3, async (file) => {
-    if (waitForTags(song.id)) return;
+    if (waitForQueue(song.id)) return;
     label.querySelector('input').disabled = true;
     changingFile = true;
     toast('Caricamento della versione strumentale...');
@@ -974,7 +975,7 @@ async function saveTagList(e) {
   const controls = [...$('#tagLists').querySelectorAll('input, button, select')];
   const before = tagLists;
   try {
-    if (updatingTags()) throw new Error('aspetta che finisca la modifica dei tag dei brani.');
+    if (updating()) throw new Error('aspetta che finiscano le operazioni sui brani.');
     const rows = tagRows();
     checkTagRows(category, rows);
     if (!(await loadSongs())) throw new Error('i brani non sono disponibili.'); // con i dati più recenti
@@ -1045,10 +1046,10 @@ $('#tlCategory').addEventListener('change', (e) => {
   openTagList();
 });
 
-// --- Tag di più brani insieme: selezione e finestra sono in bulk.js ---
-function waitForTags(id) {
-  if (!updatingTags(id)) return false;
-  toast('Sto aggiornando i tag di questo brano: aspetta che finisca.');
+// --- Più brani insieme: selezione e finestre sono in bulk.js e bulk-publish.js ---
+function waitForQueue(id) {
+  if (!updating(id)) return false;
+  toast('Sto aggiornando questo brano: aspetta che finisca.');
   return true;
 }
 
@@ -1076,12 +1077,27 @@ setupBulk({
   },
 });
 
+setupBulkPublish({
+  order: () => order,
+  problem: publishProblem,
+  // Restituisce false se nel frattempo il brano è già uscito.
+  async publish(id, publishedAt, say) {
+    const { data: song, error } = await supabase.from('songs').select('*').eq('id', id).single();
+    if (error) throw error;
+    if (song.status !== 'limbo') return false;
+    const problem = publishProblem(song);
+    if (problem) throw new Error(problem);
+    await publishSong(song, say, publishedAt);
+    return true;
+  },
+});
+
 // Un solo avviso del browser prima di chiudere o ricaricare la pagina, se c'è qualcosa da perdere:
 // caricamenti in corso o in pausa, file in sostituzione, modifiche non salvate. Il testo lo sceglie il browser.
 // Le bozze salvate non contano: stanno nel database.
 window.addEventListener('beforeunload', (e) => {
   if (adminSection.hidden) return;
-  if (!uploading() && !changingFile && !wizChanged() && !tagsChanged() && !bulkChanged()) return;
+  if (!uploading() && !changingFile && !wizChanged() && !tagsChanged() && !bulkChanged() && !publishOrderChanged()) return;
   e.preventDefault();
   e.returnValue = true;
 });
@@ -1142,7 +1158,7 @@ const wizStatus = (text) => { $('#wStatus').textContent = text; };
 $('#wLang').append(...languageOptions().map(({ code, name }) => new Option(name, code)));
 
 function openWiz(songId) {
-  if (waitForTags(songId)) return;
+  if (waitForQueue(songId)) return;
   wizItem = songs.find((s) => s.id === songId);
   if (!wizItem) return;
   const limbo = wizItem.status === 'limbo';
@@ -1551,14 +1567,21 @@ function formValues() {
 const comparable = (value) => JSON.stringify(Array.isArray(value) ? sortTags(value) : value ?? null);
 const formState = () => JSON.stringify(Object.values(formValues()).map(comparable));
 
+// Perché un brano non si può pubblicare, se manca qualcosa.
+function publishProblem({ title, lyrics, synced_lyrics: synced, language }) {
+  if (!title) return 'Il titolo è obbligatorio.';
+  if (synced && !hasTimes(synced)) return 'Il testo sincronizzato non contiene tempi come [00:12.50].';
+  if (lyrics && !language) return 'Scegli la lingua del testo.';
+  return '';
+}
+
 // Per una bozza basta il titolo: il resto si può completare dopo.
 function readForm(publishing) {
   const values = formValues();
-  const synced = values.synced_lyrics;
   if (!values.title) throw new Error('Il titolo è obbligatorio.');
   if (!publishing) return values;
-  if (synced && !hasTimes(synced)) throw new Error('Il testo sincronizzato non contiene tempi come [00:12.50].');
-  if (values.lyrics && !values.language) throw new Error('Scegli la lingua del testo.');
+  const problem = publishProblem(values);
+  if (problem) throw new Error(problem);
   return values;
 }
 
@@ -1621,18 +1644,18 @@ function askDropDraft() {
   });
 }
 
-async function publishSong(item) {
+async function publishSong(item, status = wizStatus, publishedAt = undefined) {
   // I brani caricati con le prime versioni del sito hanno solo il master
   if (item.stream_path === item.master_path) {
-    wizStatus('Preparazione versione streaming...');
+    status('Preparazione versione streaming...');
     const stream = await uploadStream(item.slug, await download(masterBucket(item), item.master_path));
     const { error } = await supabase.from('songs')
       .update({ stream_path: stream.path, duration_s: stream.duration }).eq('id', item.id);
     if (error) throw error;
     item.stream_path = stream.path;
   }
-  wizStatus('Pubblicazione...');
-  await callFunction('publish-song', { songId: item.id });
+  status('Pubblicazione...');
+  await callFunction('publish-song', { songId: item.id, publishedAt });
 }
 
 async function callFunction(name, body) {

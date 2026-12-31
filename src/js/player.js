@@ -575,7 +575,7 @@ export function setupPlayer(published, visibleIds, { stream, count = true } = {}
     trackListen();
     paintTime();
     if (!audio.paused) prepareNext();
-    if (retried?.id !== currentSong()?.id || audio.currentTime > retried.at + 5) retried = null;
+    if (retried && (retried.id !== currentSong()?.id || audio.currentTime > retried.at + 5)) retried = null;
     if (audio.currentTime > 5) failures = 0;
     if (Math.abs(audio.currentTime - lastSaved) > 5) {
       lastSaved = audio.currentTime;

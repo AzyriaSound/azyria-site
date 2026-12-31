@@ -1,4 +1,5 @@
-// bulk.js — selezione di più brani nel backoffice e modifica dei loro tag tutti insieme
+// bulk.js — selezione di più brani nel backoffice e modifica dei loro tag tutti insieme.
+// La pubblicazione dei brani scelti è in bulk-publish.js.
 import { languageOptions } from './lyrics.js';
 import { allTags, categoryOf, CATEGORIES, cleanTags, isFixed, mainTag, OTHER, songTags, sortTags, tagLabel } from './tags.js';
 import { $, el, toast } from './ui.js';
@@ -11,12 +12,12 @@ const pending = new Set(); // id dei brani in coda: finché non hanno finito non
 let app; // { songs, drafts, busy, save, reload }: vedi setupBulk
 let plan; // { add, remove }: i tag scelti nella finestra
 
-export const updatingTags = (id) => (id ? pending.has(id) : pending.size > 0);
+export const updating = (id) => (id ? pending.has(id) : pending.size > 0);
 export const bulkChanged = () => dialog.open && (plan.add.length > 0 || plan.remove.length > 0 || !!$('#bLang').value || !!$('#bNew').value.trim());
 
-const hasOwnTags = (song) => (song.tags ?? []).some((tag) => tag !== mainTag(song));
-const chosen = () => app.songs().filter(({ id }) => picked.has(id));
-const count = (n) => (n === 1 ? '1 brano' : `${n} brani`);
+export const hasOwnTags = (song) => (song.tags ?? []).some((tag) => tag !== mainTag(song));
+export const chosen = () => app.songs().filter(({ id }) => picked.has(id));
+export const count = (n) => (n === 1 ? '1 brano' : `${n} brani`);
 
 // --- Selezione ---
 // Dopo ogni ridisegno degli elenchi: un brano che non c'è più non resta selezionato.
@@ -32,6 +33,9 @@ export function paintPicks() {
     button.textContent = `${button.dataset.pick === 'untagged' ? 'Senza tag' : 'Tutti'} (${list.length})`;
   }
   bar.hidden = !picked.size;
+  const ready = chosen().filter(({ status }) => status === 'limbo').length;
+  $('#bulkPublish').hidden = !ready;
+  $('#bulkPublish').textContent = `Pubblica (${ready})`;
   $('#bulkN').textContent = picked.size === 1 ? '1 selezionato' : `${picked.size} selezionati`;
 }
 
@@ -47,13 +51,16 @@ function chip(tag, text, mode) {
   return button;
 }
 
+export function mustWait(list) {
+  if (!app.busy() && !list.some(({ id }) => pending.has(id))) return false;
+  toast('Aspetta che finisca il salvataggio in corso.');
+  return true;
+}
+
 function openBulk() {
   const list = chosen();
   if (!list.length) return;
-  if (app.busy()) {
-    toast('Aspetta che finisca il salvataggio in corso.');
-    return;
-  }
+  if (mustWait(list)) return;
   plan = { add: [], remove: [] };
   $('#bTitle').textContent = `Tag di ${count(list.length)}`;
   $('#bSongs').textContent = list.map(({ title }) => title).join(', ');
@@ -144,24 +151,32 @@ function paintPlan() {
   $('#bApply').textContent = list.length ? `Applica a ${count(list.length)}` : 'Applica';
 }
 
+// Finché un brano è in coda non si modifica da altre parti. Gli elenchi si rileggono una volta sola, alla fine.
+export function enqueue({ id, title }, kind, run) {
+  pending.add(id);
+  picked.delete(id);
+  addUpload(title, (job) => {
+    pending.add(id); // anche quando si riprova
+    return run(job);
+  }, {
+    kind,
+    onEnd: async () => {
+      pending.delete(id);
+      if (!pending.size) await app.reload();
+    },
+  });
+}
+
 // Ogni brano è un'operazione della coda: la pagina resta usabile e la finestra mostra a che punto è.
 function apply() {
   const wanted = request();
   const list = affected(wanted);
   const skipped = picked.size - list.length;
-  for (const { id, title } of list) {
-    pending.add(id);
-    addUpload(title, async (job) => {
+  for (const song of list) {
+    enqueue(song, 'tag', async (job) => {
       await job.step('Aggiornamento dei tag', 0);
-      pending.add(id); // anche quando si riprova
-      await app.save(id, (song) => change(song, wanted), (text) => job.say(text, 0.5));
+      await app.save(song.id, (from) => change(from, wanted), (text) => job.say(text, 0.5));
       return 'Tag aggiornati';
-    }, {
-      kind: 'tag',
-      onEnd: async () => {
-        pending.delete(id);
-        if (!pending.size) await app.reload();
-      },
     });
   }
   if (skipped) noteUpload(`${count(skipped)} già a posto.`);
