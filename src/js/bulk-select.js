@@ -7,7 +7,7 @@ const dialog = $('#byTag');
 const tags = new Set(); // tag scelti nella finestra
 let app; // { songs, picked, select }: vedi setupTagSelect
 let list = []; // brani dell'elenco da cui si è aperta: [brano, i suoi tag]
-let every = true; // true: and, false: or
+let every = false; // true: and, false: or
 
 const songsOf = (status) => {
   const songs = app.songs();

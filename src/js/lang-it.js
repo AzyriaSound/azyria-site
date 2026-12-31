@@ -102,6 +102,8 @@ export default {
   "Style, theme, names, memories…": "Stile, tema, nomi, ricordi…",
   "Send the request": "Invia la richiesta",
   "Clear filters": "Azzera filtri",
+  "Any tag (or)": "Almeno un tag (or)",
+  "All tags (and)": "Tutti i tag (and)",
   "It will play after this song": "Suonerà dopo questo brano",
   "Added to the queue": "Aggiunto alla coda",
   "Shuffle on": "Riproduzione casuale attiva",

@@ -15,6 +15,7 @@ import { $, coverUrl, el, ICON } from './ui.js';
 let allSongs = [];
 let visibleSongs = [];
 let activeTags = new Set();
+let everyTag = false; // più filtri insieme: false = or, ne basta uno; true = and, servono tutti
 let openCategory = null; // categoria di filtri aperta
 let order = 'newest'; // ordine del catalogo
 
@@ -50,13 +51,10 @@ function setupSort() {
   $('#sort').addEventListener('change', (e) => { order = e.target.value; applyFilter(); });
 }
 
-// Nella stessa categoria basta uno dei tag scelti; tra categorie diverse servono tutte: Rap o Trap, e Napoletano.
 function applyFilter() {
-  const wanted = new Set([...activeTags].map(categoryOf));
-  visibleSongs = allSongs.filter((song) => {
-    const matched = new Set(song.tags.filter((tag) => activeTags.has(tag)).map(categoryOf));
-    return matched.size === wanted.size;
-  }).sort(ORDERS[order]);
+  const wanted = [...activeTags];
+  visibleSongs = allSongs.filter(({ tags }) =>
+    !wanted.length || wanted[everyTag ? 'every' : 'some']((tag) => tags.includes(tag))).sort(ORDERS[order]);
   renderFilters();
   renderCatalog();
 }
@@ -92,8 +90,13 @@ function renderFilters() {
   $('#filterTags').replaceChildren(...(open?.tags ?? []).sort((a, b) => byName(tagName(a), tagName(b))).map((tag) =>
     filterChip(tagName(tag), tag, { pressed: activeTags.has(tag) })));
 
+  const matchChip = (text, key, pressed) => {
+    const chip = filterChip(text, key, { pressed, className: 'chip !text-sm !px-3 !py-1' });
+    chip.dataset.match = key;
+    return chip;
+  };
   $('#filterActive').hidden = !active.length;
-  $('#filterActive').replaceChildren(...active.map((tag) =>
+  $('#filterActive').replaceChildren(matchChip(t('Any tag (or)'), 'or', !everyTag), matchChip(t('All tags (and)'), 'and', everyTag), ...active.map((tag) =>
     filterChip(`${tagName(tag)} ×`, tag, { className: 'tag cursor-pointer !text-sm !px-3 !py-1', label: t('Remove the filter {tag}', { tag: tagName(tag) }) })),
   filterChip(t('Clear filters'), '', { className: 'text-sm underline underline-offset-2 text-zinc-300 px-2 py-1' }));
 
@@ -110,7 +113,8 @@ function setupFilters() {
       renderFilters();
       return;
     }
-    if (!key) activeTags.clear();
+    if (chip.dataset.match) everyTag = chip.dataset.match === 'and';
+    else if (!key) activeTags.clear();
     else if (!activeTags.delete(key)) activeTags.add(key);
     applyFilter();
   });
