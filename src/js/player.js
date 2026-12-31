@@ -331,7 +331,7 @@ function tellPosition() {
 let told = ''; // si ripete solo quando cambia: su alcuni telefoni la notifica lampeggia
 function tellSong(song) {
   if (!session) return;
-  const image = song && (coverUrl(song) || `${location.origin}/img/icon-180.png`);
+  const image = song && coverUrl(song);
   const now = song ? [song.id, song.title, song.artist, image].join('\n') : '';
   if (now === told) return;
   told = now;
@@ -339,7 +339,7 @@ function tellSong(song) {
     title: song.title,
     artist: song.artist,
     album: 'KIKI – Slopify the Air',
-    artwork: [{ src: image, sizes: coverUrl(song) ? '512x512' : '180x180' }],
+    artwork: [{ src: image, sizes: song.cover_path ? '512x512' : '1024x1024' }],
   }) : null;
 }
 

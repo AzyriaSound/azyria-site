@@ -58,7 +58,8 @@ async function songPage(key, url, env) {
   const slug = encodeURIComponent(song.slug || song.id);
   const title = `${song.title} · ${song.artist}`;
   const description = describe(song);
-  const image = song.cover_path && `${url.origin}/copertina/${slug}`;
+  // Senza copertina, il logo di KIKI.
+  const image = `${url.origin}${song.cover_path ? `/copertina/${slug}` : '/img/cover.png'}`;
   const meta = {
     'og:type': 'music.song',
     'og:site_name': 'KIKI – Slopify the Air',
@@ -66,13 +67,13 @@ async function songPage(key, url, env) {
     'og:description': description,
     'og:url': `${url.origin}/brano/${slug}`,
     'og:image': image,
-    'og:image:type': image && 'image/jpeg',
-    'og:image:alt': image && `Cover of ${song.title}`,
+    'og:image:type': song.cover_path ? 'image/jpeg' : 'image/png',
+    'og:image:alt': song.cover_path ? `Cover of ${song.title}` : 'KIKI logo',
     'music:duration': song.duration_s,
   };
   const tags = Object.entries(meta).filter(([, value]) => value)
     .map(([name, value]) => `<meta property="${name}" content="${escape(value)}">`)
-    .concat(image ? '<meta name="twitter:card" content="summary_large_image">' : [])
+    .concat('<meta name="twitter:card" content="summary_large_image">')
     .concat(`<link rel="canonical" href="${escape(meta['og:url'])}">`);
 
   return new HTMLRewriter()

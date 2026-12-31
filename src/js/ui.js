@@ -5,7 +5,9 @@ import { publicUrl } from './api.js';
 export const $ = (sel) => document.querySelector(sel);
 export const fmt = (s) => s ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '–:––';
 // cover_url: indirizzo temporaneo dei brani nel Limbo, che non sono pubblici. Lo aggiunge il backoffice.
-export const coverUrl = (song) => song?.cover_url ?? (song?.cover_path ? publicUrl('covers', song.cover_path) : '');
+// Senza copertina si mostra il logo di KIKI.
+export const LOGO_COVER = `${location.origin}/img/cover.png`;
+export const coverUrl = (song) => song?.cover_url ?? (song?.cover_path ? publicUrl('covers', song.cover_path) : LOGO_COVER);
 
 const fill = (d, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
 const line = (d, size = 22, extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}${extra}</svg>`;
@@ -55,7 +57,7 @@ export function songRow(song, { onPlay, playing = false, buttons = [] }) {
   main.addEventListener('click', onPlay);
   const img = el('img', 'thumb');
   img.alt = '';
-  if (song.cover_path) img.src = coverUrl(song);
+  img.src = coverUrl(song);
   const text = el('span', 'min-w-0');
   text.append(
     el('span', `block font-bold truncate ${playing ? 'accent-text' : ''}`, song.title),

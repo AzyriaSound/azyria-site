@@ -5,7 +5,7 @@ import { mergeDetails, plainText, readJson, readMp3, writeMp3 } from './song-fil
 import { allTags, categoryOf, CATEGORIES, cleanTags, englishName, isFixed, mainTag, needsVoice, OTHER, songTags, setTagLists, sortTags, tagKey, tagLabel } from './tags.js';
 import { ORDERS } from './song-order.js';
 import { escapeHtml as esc } from './text.js';
-import { el, ICON, toast } from './ui.js';
+import { el, ICON, LOGO_COVER, toast } from './ui.js';
 import { translate } from './i18n.js';
 import { currentSong, playingSong, playList, setupPlayer, stopSong, toggleSong, updateSongs } from './player.js';
 import { setupLibrary, updateLibrary } from './library.js';
@@ -36,7 +36,8 @@ let drafts = new Map(); // bozze dei brani pubblicati, per id del brano
 let wizItem = null; // brano aperto nella scheda di modifica
 let changingFile = false; // sostituzione di un file già sul sito
 let wizOpened = ''; // contenuto della scheda appena aperta, per sapere se è cambiata
-let wizCover = null; // nuova copertina scelta, già alleggerita
+let wizCover = null; // nuova copertina scelta, già alleggerita; false se quella attuale va tolta
+let wizShown = null; // copertina all'apertura della scheda: { url }, che arriva poco dopo, o null
 
 // --- Menu ---
 function setMenu(open) {
@@ -580,7 +581,7 @@ function songFiles(song) {
   const files = {
     master: { label: 'Brano (MP3)', name: `${name}.mp3`, get: stored(masterBucket(song), song.master_path), type: MP3, replace: replaceMaster },
     instrumental: { label: 'Strumentale (MP3)', name: `${name} (instrumental).mp3`, get: stored('masters', song.instrumental_path), type: MP3, replace: replaceInstrumental },
-    cover: { label: 'Copertina', name: `${name}.${extension(song.cover_path ?? '') || 'jpg'}`, get: stored(coverBucket(song), song.cover_path), type: IMAGE, replace: replaceCover },
+    cover: { label: 'Copertina', name: `${name}.${extension(song.cover_path ?? '') || 'jpg'}`, get: stored(coverBucket(song), song.cover_path), type: IMAGE, replace: replaceCover, remove: removeCover },
     synced: { label: 'Testo sincronizzato (.lrc)', name: `${name}.lrc`, get: text(hasTimes(song.synced_lyrics) && song.synced_lyrics), type: LRC, replace: replaceSynced },
     lyrics: { label: 'Testo (.txt)', name: `${name}.txt`, get: text(song.lyrics), type: TXT, replace: replaceLyrics },
   };
@@ -638,7 +639,7 @@ function openFiles(id) {
     const label = document.createElement('span');
     label.textContent = file.label;
     const actions = document.createElement('span');
-    actions.className = 'flex shrink-0 justify-end gap-2';
+    actions.className = 'flex flex-wrap justify-end gap-2';
     // Se il file manca c'è solo "Carica", altrimenti "Cambia" e "Scarica".
     const verb = file.get ? 'Cambia' : 'Carica';
     actions.append(filePicker(verb, `${verb}: ${file.label}`, file.type, (chosen) => change(file.replace, chosen)));
@@ -647,6 +648,18 @@ function openFiles(id) {
       Object.assign(button, { type: 'button', className: 'chip shrink-0 active:scale-95 disabled:opacity-50', textContent: 'Scarica' });
       button.setAttribute('aria-label', `Scarica: ${file.label}`);
       button.addEventListener('click', () => run(async () => saveFile(await file.get(), file.name)));
+      actions.append(button);
+    }
+    if (file.get && file.remove) {
+      const button = document.createElement('button');
+      Object.assign(button, { type: 'button', className: 'chip shrink-0 active:scale-95 disabled:opacity-50', textContent: 'Rimuovi' });
+      button.setAttribute('aria-label', `Rimuovi: ${file.label}`);
+      button.addEventListener('click', () => ask({
+        title: 'Rimuovere la copertina?',
+        text: `"${song.title}" mostrerà il logo di KIKI. L'immagine viene eliminata dal sito e dal file MP3: se vuoi tenerne una copia, scaricala prima.`,
+        button: 'Rimuovi la copertina',
+        run: () => { change(file.remove); return 'Rimozione della copertina...'; }, // l'avanzamento si vede nella finestra dei file
+      }));
       actions.append(button);
     }
     li.append(label, actions);
@@ -716,7 +729,13 @@ async function replaceMaster(song, file, status) {
   const version = Date.now();
   values.master_path = `${song.slug}-master-${version}.mp3`;
   values.stream_path = `${song.slug}-stream-${version}.mp3`;
-  await uploadTo(buckets.master, values.master_path, writeMp3(buffer, { ...song, ...values }, await currentCover(song)));
+  const cover = !song.cover_path && found.cover ? await lightCover(found.cover) : null;
+  if (cover) {
+    values.cover_path = `${song.slug}-${version}.jpg`;
+    await uploadTo(coverBucket(song), values.cover_path, cover);
+  }
+  await uploadTo(buckets.master, values.master_path,
+    writeMp3(buffer, { ...song, ...values }, cover ? await coverBytes(cover) : await currentCover(song)));
   await uploadTo(buckets.stream, values.stream_path, stream.blob);
   const { data, error } = await supabase.from('songs').update(values).eq('id', song.id).select().single();
   if (error) throw error;
@@ -744,6 +763,7 @@ async function replaceInstrumental(song, file, status = () => {}) {
 }
 
 const replaceCover = async (song, file, status) => saveDetails(song, {}, await lightCover(file), status);
+const removeCover = (song, _, status) => saveDetails(song, {}, false, status);
 
 const readText = async (file) => (await file.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
 
@@ -1152,7 +1172,6 @@ async function askDelete(id) {
 }
 
 // --- Scheda di modifica: vale per i brani in limbo e per quelli pubblicati ---
-const EMPTY_COVER = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#22222c"/></svg>');
 const wizStatus = (text) => { $('#wStatus').textContent = text; };
 
 $('#wLang').append(...languageOptions().map(({ code, name }) => new Option(name, code)));
@@ -1180,11 +1199,12 @@ function openWiz(songId) {
   $('#wS').value = item.story || '';
   $('#wCov').value = '';
   $('#wLrcFile').value = '';
-  $('#wImg').src = EMPTY_COVER;
-  if (draft?.cover_path || item.cover_path) {
-    const opened = wizItem;
+  wizShown = draft?.cover_path || item.cover_path ? { url: '' } : null;
+  paintCover();
+  if (wizShown) {
+    const shown = wizShown;
     Promise.resolve(draft?.cover_path ? limboUrl(draft.cover_path) : songUrl(item, 'covers', item.cover_path))
-      .then((url) => { if (wizItem === opened && !wizCover) $('#wImg').src = url; })
+      .then((url) => { shown.url = url; if (wizShown === shown) paintCover(); })
       .catch((err) => console.warn('Copertina non disponibile:', err));
   }
   for (const box of $('#wCats').children) openCategory(box, false);
@@ -1208,7 +1228,7 @@ function paintKind() {
   paintCopy();
 }
 
-const wizChanged = () => !!wizItem && (!!wizCover || formState() !== wizOpened);
+const wizChanged = () => !!wizItem && (wizCover !== null || formState() !== wizOpened);
 
 // La X chiude subito solo se non c'è nulla da perdere.
 function leaveWiz() {
@@ -1421,13 +1441,29 @@ async function copyDetails() {
   $('#wFields').disabled = false;
 }
 
+// La copertina scelta la disegna pickCover: qui quella di prima, oppure il logo che vedrà chi ascolta.
+function paintCover() {
+  if (!wizCover) $('#wImg').src = wizCover === null && wizShown ? wizShown.url : LOGO_COVER;
+  $('#wNoCov').hidden = !wizCover && !wizShown;
+  $('#wNoCov').textContent = wizCover === false ? 'Rimetti la copertina' : 'Rimuovi la copertina';
+  $('#wCovNote').hidden = !!wizCover || (wizCover === null && !!wizShown);
+}
+
+$('#wNoCov').addEventListener('click', () => {
+  wizCover = wizCover === false || !wizShown ? null : false;
+  $('#wCov').value = '';
+  paintCover();
+});
+
 async function pickCover(file) {
   if (!file) return;
   try {
-    wizCover = await lightCover(file);
+    const cover = await lightCover(file);
+    wizCover = cover;
+    paintCover();
     const reader = new FileReader();
-    reader.onload = () => { $('#wImg').src = reader.result; };
-    reader.readAsDataURL(wizCover);
+    reader.onload = () => { if (wizCover === cover) $('#wImg').src = reader.result; };
+    reader.readAsDataURL(cover);
   } catch (err) {
     console.error(err);
     toast('Copertina non leggibile: usa un file JPG o PNG.');
@@ -1516,18 +1552,20 @@ async function tagFiles(song, cover) {
 
 // Tutte le modifiche ai dati di un brano passano da qui, così sito e MP3 restano uguali.
 // Gli MP3 si preparano prima di salvare: se uno non è leggibile, non cambia nulla.
+// newCover: la copertina nuova, null per tenere quella attuale, false per toglierla.
 async function saveDetails(song, values, newCover, status) {
   const oldCover = song.cover_path;
   const bucket = coverBucket(song);
   status('Preparazione del file MP3...');
-  const files = await tagFiles({ ...song, ...values }, newCover ? await coverBytes(newCover) : await currentCover(song));
+  const cover = newCover ? await coverBytes(newCover) : newCover === false ? null : await currentCover(song);
+  const files = await tagFiles({ ...song, ...values }, cover);
 
   status('Salvataggio...');
   if (newCover) {
     // Un nome nuovo a ogni cambio, altrimenti i browser mostrano ancora quella vecchia.
     values.cover_path = `${song.slug}-${Date.now()}.jpg`;
     await uploadTo(bucket, values.cover_path, newCover);
-  }
+  } else if (newCover === false) values.cover_path = null;
   // Senza valori nuovi si riscrivono solo gli MP3: il database rifiuta un aggiornamento vuoto.
   if (Object.keys(values).length) {
     const { data, error } = await supabase.from('songs').update(values).eq('id', song.id).select().single();
@@ -1541,7 +1579,7 @@ async function saveDetails(song, values, newCover, status) {
     console.error(err);
     throw new Error('Dati salvati sul sito, ma il file MP3 non è stato aggiornato: salva di nuovo. ' + err.message);
   }
-  if (newCover && oldCover) {
+  if (newCover !== null && oldCover) {
     const { error: rmErr } = await supabase.storage.from(bucket).remove([oldCover]);
     if (rmErr) console.warn('Vecchia copertina non eliminata:', rmErr);
   }
@@ -1586,9 +1624,10 @@ function readForm(publishing) {
 }
 
 async function saveSong(item, publishing) {
-  const draftCover = drafts.get(item.id)?.cover_path;
+  const draft = drafts.get(item.id);
   const values = readForm(publishing);
-  const cover = wizCover ?? (draftCover ? await download('limbo', draftCover) : null);
+  const cover = wizCover ?? (draft?.cover_path ? await download('limbo', draft.cover_path)
+    : draft && 'cover_path' in draft.changes ? false : null);
   await saveDetails(item, values, cover, wizStatus);
   wizCover = null;
   await dropDraft(item.id);
@@ -1600,7 +1639,9 @@ async function saveDraft(item) {
   const old = drafts.get(item.id);
   const changes = Object.fromEntries(Object.entries(formValues())
     .filter(([key, value]) => comparable(value) !== comparable(item[key])));
-  let coverPath = old?.cover_path ?? null;
+  let coverPath = wizCover === false ? null : old?.cover_path ?? null;
+  // Copertina da togliere: lo dice cover_path tra le modifiche, anche se deciso in una bozza precedente.
+  if (item.cover_path && (wizCover ?? !(old && 'cover_path' in old.changes)) === false) changes.cover_path = null;
   if (wizCover) {
     coverPath = `${item.slug}-bozza-${Date.now()}.jpg`;
     await uploadTo('limbo', coverPath, wizCover);

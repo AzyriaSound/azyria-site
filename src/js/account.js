@@ -1,6 +1,7 @@
 // account.js — accesso di chi compra e download dei brani acquistati
 import { locale, serverText, t } from './i18n.js';
-import { supabase, publicUrl } from './api.js';
+import { supabase } from './api.js';
+import { coverUrl } from './ui.js';
 
 const $ = (sel) => document.querySelector(sel);
 const fmtDate = (iso) => new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -50,7 +51,7 @@ function songRow(song) {
   const img = document.createElement('img');
   img.alt = '';
   img.className = 'w-14 h-14 rounded-lg bg-zinc-800 shrink-0 object-cover';
-  if (song.cover_path) img.src = publicUrl('covers', song.cover_path);
+  img.src = coverUrl(song);
 
   const text = document.createElement('div');
   text.className = 'min-w-0 flex-1';

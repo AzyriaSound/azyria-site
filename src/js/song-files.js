@@ -144,7 +144,7 @@ export function writeMp3(buffer, song, cover, source) {
   const custom = (v2.TXXX ?? []).filter((f) => f.description !== STORY && !CUSTOM_DESCRIPTION.test(f.description));
   if (song.story) custom.push({ description: STORY, text: song.story });
   put('TXXX', custom.length && custom);
-  if (cover) v2.APIC = [{ format: cover.type, type: 3, description: 'Cover', data: [...cover.bytes] }];
+  put('APIC', cover && [{ format: cover.type, type: 3, description: 'Cover', data: [...cover.bytes] }]);
 
   // UTF-16: con la versione 3 dei tag l'UTF-8 non è previsto e alcuni programmi sbagliano gli accenti.
   mp3.save({ encoding: 'utf-16', id3v1: { include: false }, id3v2: { include: true, version: 3 } });
