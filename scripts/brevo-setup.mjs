@@ -1,14 +1,16 @@
 // Chiamato da brevo-setup.sh. Su stdout scrive solo gli id; i messaggi vanno su stderr.
 import { createInterface } from 'node:readline/promises';
+import { button, layout, line, note, paragraph, title } from '../supabase/functions/_shared/email.mjs';
 
 const API = process.env.BREVO_API_URL ?? 'https://api.brevo.com/v3';
 const LIST = 'Newsletter Azyria';
 const TEMPLATE = 'Conferma iscrizione newsletter Azyria';
+const SENDER = 'KIKI – Slopify the Air';
 const say = (...a) => console.error(...a);
 
-async function brevo(path, body) {
+async function brevo(path, body, method = body ? 'POST' : 'GET') {
   const res = await fetch(API + path, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers: { 'api-key': process.env.BREVO_API_KEY.trim(), accept: 'application/json', 'content-type': 'application/json' },
     ...(body && { body: JSON.stringify(body) }),
   });
@@ -38,16 +40,29 @@ async function pickSender() {
   return chosen;
 }
 
-const html = `<!DOCTYPE html>
-<html lang="it"><body style="margin:0;background:#0e0e12;font-family:Arial,Helvetica,sans-serif;color:#ffffff">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0e0e12"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#18181f;border-radius:16px"><tr><td style="padding:32px;color:#ffffff">
-<p style="margin:0 0 8px;color:#c4a6ff;font-size:13px">AZYRIA · NOTE SINTETICHE</p>
-<h1 style="margin:0 0 16px;font-size:24px">Conferma la tua iscrizione</h1>
-<p style="margin:0 0 24px;font-size:16px;line-height:1.5">Hai chiesto di ricevere la newsletter di Azyria. Per completare l’iscrizione premi il pulsante.</p>
-<p style="margin:0 0 24px"><a href="{{ params.DOIurl }}" style="display:inline-block;background:#8b5cf6;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:999px">Confermo l’iscrizione</a></p>
-<p style="margin:0;font-size:13px;line-height:1.5;color:#b3b3bd">Se non sei stato tu, ignora questa email: senza conferma non riceverai la newsletter.</p>
-</td></tr></table></td></tr></table></body></html>`;
+// Il modello è uno solo per tutte le lingue del sito: prima l'italiano, poi l'inglese.
+const SUBJECT = 'Conferma la tua iscrizione · Confirm your subscription';
+const html = layout({
+  lang: 'it', subject: SUBJECT, site: 'https://slopifytheair.com',
+  preview: 'Manca solo un clic · Just one click to go',
+  body: [
+    title('Conferma la tua iscrizione'),
+    paragraph('Hai chiesto di ricevere la newsletter di Azyria. Per completare l’iscrizione premi il pulsante.'),
+    button('{{ params.DOIurl }}', 'Confermo l’iscrizione'),
+    note('Se non sei stato tu, ignora questa email: senza conferma non riceverai la newsletter.'),
+    line,
+    `<div lang="en">${title('Confirm your subscription')}${
+      paragraph('You asked to receive Azyria’s newsletter. To complete your subscription, press the button.')
+    }${button('{{ params.DOIurl }}', 'Confirm my subscription')}${
+      note('If it wasn’t you, ignore this email: without confirmation you won’t receive the newsletter.')}</div>`,
+  ].join(''),
+});
+
+// "--html" mostra soltanto il modello, per guardarlo o copiarlo in Brevo.
+if (process.argv.includes('--html')) {
+  console.log(html);
+  process.exit();
+}
 
 try {
   let list = (await all('/contacts/lists', 'lists')).find((l) => l.name === LIST);
@@ -61,13 +76,16 @@ try {
   let template = (await all('/smtp/templates', 'templates')).find((t) => t.name === TEMPLATE);
   if (template) {
     if (!template.isActive) throw new Error(`Il modello "${TEMPLATE}" esiste ma non è attivo: attivalo in Brevo e rilancia.`);
-    say(`Modello già presente: ${TEMPLATE}`);
+    await brevo(`/smtp/templates/${template.id}`, {
+      subject: SUBJECT, sender: { name: SENDER, email: template.sender.email }, htmlContent: html,
+    }, 'PUT');
+    say(`Modello aggiornato: ${TEMPLATE}`);
   } else {
     const sender = await pickSender();
     template = await brevo('/smtp/templates', {
       templateName: TEMPLATE,
-      subject: 'Conferma la tua iscrizione ad Azyria',
-      sender: { name: 'Azyria', email: sender.email },
+      subject: SUBJECT,
+      sender: { name: SENDER, email: sender.email },
       htmlContent: html,
       tag: 'optin',
       isActive: true,

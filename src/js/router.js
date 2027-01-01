@@ -3,7 +3,7 @@
 // Ogni pagina ha il contenuto in <div data-view="nome">. Quelle già viste restano nascoste e tornano com'erano.
 import { t, translate } from './i18n.js';
 
-const PAGES = { '/': 'home', '/index': 'home', '/bio': 'bio', '/account': 'account', '/privacy': 'privacy', '/grazie': 'grazie' };
+const PAGES = { '/': 'home', '/index': 'home', '/bio': 'bio', '/account': 'account', '/privacy': 'privacy', '/terms': 'terms', '/grazie': 'grazie' };
 const MODULES = {
   home: () => Promise.all([import('./main.js'), import('./forms.js')]),
   bio: () => import('./page.js'),

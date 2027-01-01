@@ -1,6 +1,7 @@
 // Email di conferma dell'ordine. Riporta il consenso dato nel carrello: la legge chiede di confermarlo
 // su un supporto che il cliente può conservare.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.121.0';
+import { escape, layout, line, link, note, paragraph, title } from './email.mjs';
 import { isFile } from './items.ts';
 
 const SELLER = 'ECOTECH LAB LTD, via Ivan Dimitrov-Kuklata 15, 1574 Sofia, Bulgaria';
@@ -14,7 +15,7 @@ const WORDS = {
     consent: 'Right of withdrawal for the MP3 files. Before paying, you accepted this text:',
     customRight: 'Custom song: you can withdraw from the purchase within 14 days by writing to',
     right: 'You can withdraw from the purchase within 14 days by writing to',
-    seller: 'Seller', help: 'For help or refunds:',
+    seller: 'Seller', help: 'For help or refunds:', mySongs: 'My songs', terms: 'Terms of sale:',
   },
   it: {
     subject: 'Il tuo ordine su Slopify the Air', thanks: 'Grazie per il tuo acquisto!', order: 'Ordine', date: 'Data', total: 'Totale',
@@ -23,7 +24,7 @@ const WORDS = {
     consent: 'Diritto di recesso sui file MP3. Prima di pagare hai accettato questo testo:',
     customRight: 'Canzone su misura: puoi recedere dall’acquisto entro 14 giorni scrivendo a',
     right: 'Puoi recedere dall’acquisto entro 14 giorni scrivendo a',
-    seller: 'Venditore', help: 'Per assistenza o rimborsi:',
+    seller: 'Venditore', help: 'Per assistenza o rimborsi:', mySongs: 'I miei brani', terms: 'Condizioni di vendita:',
   },
 };
 
@@ -36,9 +37,6 @@ export type Order = {
   order_items: { kind: string; amount_cents: number | null; songs: { title: string } | null }[];
 };
 
-const escape = (text: string) =>
-  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-
 export function orderEmail(order: Order, language: string | undefined, site: string) {
   const lang = language === 'it' ? 'it' : 'en';
   const w = WORDS[lang];
@@ -47,32 +45,53 @@ export function orderEmail(order: Order, language: string | undefined, site: str
   const when = (date: string) =>
     `${new Date(date).toLocaleString(locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
 
-  const items = order.order_items.map(({ kind, amount_cents, songs }) => {
-    const name = kind === 'canzone' ? w.custom : `${songs?.title ?? 'MP3'}${kind === 'strumentale' ? w.instrumental : ''}`;
-    return `${name}: ${euro(amount_cents ?? 0)}`;
-  });
+  const items = order.order_items.map(({ kind, amount_cents, songs }) => ({
+    name: kind === 'canzone' ? w.custom : `${songs?.title ?? 'MP3'}${kind === 'strumentale' ? w.instrumental : ''}`,
+    price: euro(amount_cents ?? 0),
+  }));
   const files = order.order_items.some((i) => isFile(i.kind));
   const custom = order.order_items.some((i) => i.kind === 'canzone');
+  const total = euro(order.amount_cents);
+  const account = `${site}/account.html`;
+  const terms = `${site}/terms.html`;
 
-  // Ogni blocco è un paragrafo; le righe di un blocco vanno a capo.
-  const blocks = [
-    [w.thanks],
-    [`${w.order}: ${order.id}`, `${w.date}: ${when(order.created_at)}`],
-    [...items, `${w.total}: ${euro(order.amount_cents)}`],
-  ];
-  if (files) blocks.push([w.again, `${site}/account.html`]);
+  // Le informazioni di legge: ogni blocco è un paragrafo, le sue righe vanno a capo.
+  const legal: string[][] = [];
   if (files && order.withdrawal_consent_text) {
-    blocks.push([w.consent, `“${order.withdrawal_consent_text}”`, when(order.withdrawal_consent_at!)]);
-    if (custom) blocks.push([`${w.customRight} ${CONTACT}.`]);
-  } else blocks.push([`${w.right} ${CONTACT}.`]);
-  blocks.push([`${w.seller}: ${SELLER}, ${w.vat} BG206869207`, `${w.help} ${CONTACT}`]);
+    legal.push([w.consent, `“${order.withdrawal_consent_text}”`, when(order.withdrawal_consent_at!)]);
+    if (custom) legal.push([`${w.customRight} ${CONTACT}.`]);
+  } else legal.push([`${w.right} ${CONTACT}.`]);
+  const seller = [`${w.seller}: ${SELLER}, ${w.vat} BG206869207`, `${w.help} ${CONTACT}`];
+  const about = [`${w.order}: ${order.id}`, `${w.date}: ${when(order.created_at)}`];
+
+  const text = [
+    [w.thanks], about,
+    [...items.map((i) => `${i.name}: ${i.price}`), `${w.total}: ${total}`],
+    ...(files ? [[w.again, account]] : []),
+    ...legal, [w.terms, terms], seller,
+  ];
+
+  const lines = (block: string[]) => block.map(escape).join('<br>');
+  const row = (name: string, price: string, style: string) =>
+    `<tr><td style="padding:8px 12px 8px 0;${style}">${escape(name)}</td><td align="right" style="padding:8px 0;white-space:nowrap;${style}">${escape(price)}</td></tr>`;
+  const font = "font-family:Poppins,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.5";
+  const body = [
+    title(escape(w.thanks)),
+    note(lines(about)),
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${
+      items.map((i) => row(i.name, i.price, `${font};color:#ffffff;border-bottom:1px solid #3a3157`)).join('')
+    }${row(w.total, total, `${font};font-weight:700;color:#ffd92e`)}</table>`,
+    files ? paragraph(`${escape(w.again)} ${link(account, w.mySongs)}`) : '',
+    line,
+    ...legal.map((block) => note(lines(block))),
+    note(`${escape(w.terms)} ${link(terms, escape(terms.replace(/^https?:\/\//, '')))}`),
+    note(lines(seller)),
+  ].join('');
 
   return {
     subject: w.subject,
-    textContent: blocks.map((lines) => lines.join('\n')).join('\n\n'),
-    htmlContent: `<html lang="${lang}"><body style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#222">${
-      blocks.map((lines) => `<p>${lines.map(escape).join('<br>')}</p>`).join('')
-    }</body></html>`,
+    textContent: text.map((block) => block.join('\n')).join('\n\n'),
+    htmlContent: layout({ lang, subject: w.subject, preview: `${w.total}: ${total}`, site, body }),
   };
 }
 
