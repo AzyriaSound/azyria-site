@@ -1,5 +1,7 @@
 import Stripe from 'npm:stripe@14.25.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
+import { confirmOrder } from '../_shared/confirmation.ts';
+import { consentFrom } from '../_shared/consent.ts';
 import { fromMetadata } from '../_shared/items.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
@@ -59,6 +61,8 @@ Deno.serve(async (req) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   );
 
+  const consent = consentFrom(session.metadata);
+
   // Un evento ripetuto non modifica un ordine già registrato.
   const saveOrder = (userId: string | null) => supabase.rpc('record_paid_order', {
     p_session_id: session.id,
@@ -66,6 +70,9 @@ Deno.serve(async (req) => {
     p_email: session.customer_details?.email?.toLowerCase() || null,
     p_amount_cents: session.amount_total ?? 0,
     p_items: items,
+    p_consent_version: consent?.version ?? null,
+    p_consent_text: consent?.text ?? null,
+    p_consent_at: consent?.at ?? null,
   });
 
   const userId = session.metadata?.userId || null;
@@ -80,5 +87,13 @@ Deno.serve(async (req) => {
   }
 
   console.log(`Ordine salvato: ${session.id}`);
+
+  // L'ordine è già al sicuro: con un errore Stripe ripete l'evento e si riprova solo l'email.
+  try {
+    await confirmOrder(supabase, session.id, session.metadata?.lang);
+  } catch (err) {
+    console.error('Conferma dell’ordine non inviata:', err instanceof Error ? err.message : err);
+    return new Response('Email error', { status: 500 });
+  }
   return new Response('ok', { status: 200 });
 });

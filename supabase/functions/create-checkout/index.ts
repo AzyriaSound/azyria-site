@@ -1,5 +1,6 @@
 import Stripe from 'npm:stripe@14.25.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
+import { CONSENT_VERSION, consentMetadata } from '../_shared/consent.ts';
 import { getCustomer, paidItems } from '../_shared/customer.ts';
 import { FILES, isFile, MAX_ITEMS, type PaidItem, parseItems, priceId, toMetadata } from '../_shared/items.ts';
 
@@ -32,6 +33,12 @@ Deno.serve(async (req) => {
 
   const items = parseItems(body?.items);
   if (!items) return json({ error: `Carrello non valido (massimo ${MAX_ITEMS} prodotti)` }, 400);
+
+  // Senza questo consenso chi compra potrebbe recedere anche dopo aver scaricato l'MP3.
+  const files = items.some((i) => isFile(i.kind));
+  if (files && body.consent !== CONSENT_VERSION) {
+    return json({ error: 'Per acquistare gli MP3 ricarica la pagina e spunta nel carrello la casella sul diritto di recesso' }, 400);
+  }
 
   try {
     const supabase = createClient(
@@ -87,7 +94,12 @@ Deno.serve(async (req) => {
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       line_items,
-      metadata: { ...toMetadata(paid), ...(customer && { userId: customer.id }) },
+      metadata: {
+        ...toMetadata(paid),
+        ...(customer && { userId: customer.id }),
+        ...(files && consentMetadata()),
+        lang: body.lang === 'it' ? 'it' : 'en',
+      },
       ...(customer && { customer_email: customer.email }),
       success_url: `${site}/grazie.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${site}/#carrello`,

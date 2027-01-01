@@ -6,8 +6,12 @@ import { downloadOwned, isOwned, setupOwned } from './owned.js';
 
 const KEY = 'azyria_cart';
 const MAX_ITEMS = 20; // come nel server
+// Versione del testo sul diritto di recesso, in index.html: se cambia, va aggiornata anche in _shared/consent.ts.
+const CONSENT_VERSION = '2027-01-01';
 const $ = (sel) => document.querySelector(sel);
 const euro = (n) => n.toLocaleString(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: n % 1 ? 2 : 0 });
+
+const hasFiles = () => items.some((i) => i.kind !== 'canzone');
 
 let songs = [];
 let items = read();
@@ -115,6 +119,10 @@ function render() {
   $('#cartPay').hidden = !items.length;
   $('#cartPay').textContent = t('Pay {total}', { total: euro(total) });
 
+  // La casella riguarda solo i file MP3. Non è mai già spuntata.
+  $('#cartConsentBox').hidden = !hasFiles();
+  if (!hasFiles()) $('#cartConsent').checked = false;
+
   const extra = suggestions();
   $('#cartMore').replaceChildren(...extra.map((i) => row(i, t('Add'), () => addToCart(i.kind, i.songId))));
   $('#cartMoreBox').hidden = !extra.length;
@@ -148,11 +156,18 @@ export function openCart() {
 }
 
 async function pay() {
+  if (hasFiles() && !$('#cartConsent').checked) {
+    say(t('To continue, tick the box about the right of withdrawal.'));
+    $('#cartConsent').focus();
+    return;
+  }
   const button = $('#cartPay');
   button.disabled = true;
   say(t('Opening the payment page…'));
   try {
-    const { data, error } = await supabase.functions.invoke('create-checkout', { body: { items, lang } });
+    const { data, error } = await supabase.functions.invoke('create-checkout', {
+      body: { items, lang, ...(hasFiles() && { consent: CONSENT_VERSION }) },
+    });
     let reply = data;
     if (error) {
       try { reply = await error.context.json(); } catch { reply = null; }
@@ -200,6 +215,8 @@ export function setupCart(published) {
   $('#cartClose').addEventListener('click', () => $('#cart').close());
   $('#cart').addEventListener('click', (e) => { if (e.target === $('#cart')) $('#cart').close(); });
   $('#cartPay').addEventListener('click', pay);
+  $('#cartConsent').checked = false; // alcuni browser la ripristinano ricaricando la pagina
+  $('#cartConsent').addEventListener('change', () => say(''));
 
   document.addEventListener('click', (e) => {
     const button = e.target.closest('[data-cart]');
@@ -216,6 +233,7 @@ export function setupCart(published) {
     if (!e.persisted) return;
     items = read();
     $('#cartPay').disabled = false;
+    $('#cartConsent').checked = false;
     say('');
     render();
   });
