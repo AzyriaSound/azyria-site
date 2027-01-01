@@ -4,7 +4,7 @@
 - `src/css/components.css`: forma di pulsanti, schede, finestre, player, apertura e pagina Bio.
 - `src/css/input.css`: filtri, campi dei moduli e testi sincronizzati.
 - `public/img/`: logo, filmato e immagini.
-- `supabase/functions/_shared/email.mjs`: aspetto delle email (ordine e iscrizione alla newsletter). I colori sono scritti lì, perché le email non leggono `theme.css`.
+- `supabase/functions/_shared/email.mjs`: aspetto delle email (ordine, iscrizione alla newsletter e link di accesso). I colori sono scritti lì, perché le email non leggono `theme.css`.
 - `src/css/admin.css`: forma degli elementi del solo backoffice.
 
 Questi file non contengono funzionamento. Nelle pagine (`src/*.html`) si possono cambiare testi e ordine,

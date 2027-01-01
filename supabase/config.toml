@@ -82,3 +82,12 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/delete-song/deno.json"
 entrypoint = "./functions/delete-song/index.ts"
+
+# Email con il link di accesso: la stessa per il primo accesso e per i successivi.
+[auth.email.template.confirmation]
+subject = "Il tuo link di accesso · Your sign-in link"
+content_path = "./supabase/templates/accesso.html"
+
+[auth.email.template.magic_link]
+subject = "Il tuo link di accesso · Your sign-in link"
+content_path = "./supabase/templates/accesso.html"
