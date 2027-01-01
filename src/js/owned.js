@@ -23,6 +23,12 @@ export function rememberPurchase(sessionId, items) {
   writeStore(KEY, [...others, ...items.map(({ kind, songId }) => ({ kind, songId, sessionId }))]);
 }
 
+// Chiede al server il link di un file pagato in questo browser. Il server annota il download.
+export async function purchaseLink(sessionId, { kind, songId }, source) {
+  const { url } = await invoke('claim-download', { sessionId, kind, songId, source });
+  return url;
+}
+
 async function invoke(name, body) {
   const { data, error } = await supabase.functions.invoke(name, { body });
   if (error) throw error;
@@ -34,10 +40,9 @@ export async function downloadOwned(kind, songId) {
   try {
     let url;
     if (account.has(keyOf(kind, songId))) {
-      ({ url } = await invoke('my-purchases', { songId, kind }));
+      ({ url } = await invoke('my-purchases', { songId, kind, source: 'catalogo' }));
     } else {
-      const { downloads = [] } = await invoke('claim-download', { sessionId: inBrowser(kind, songId).sessionId });
-      url = downloads.find((d) => d.kind === kind && d.songId === songId)?.url;
+      url = await purchaseLink(inBrowser(kind, songId).sessionId, { kind, songId }, 'catalogo');
     }
     if (!url) throw new Error('File non disponibile');
     location.href = url;

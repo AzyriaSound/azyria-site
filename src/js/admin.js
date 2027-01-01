@@ -868,13 +868,27 @@ function inboxRow(title, meta, body) {
   return li;
 }
 
+// Una riga per prodotto: del registro contano soprattutto il primo download e quante volte si è ripetuto.
+function orderLine({ kind, songs, downloads }, when) {
+  if (kind === 'canzone') return 'Canzone su misura';
+  const name = `${songs?.title ?? 'Brano'}${kind === 'strumentale' ? ' (strumentale)' : ''}`;
+  if (!downloads.length) return `${name}: nessun download registrato`;
+  const times = [...downloads].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const first = `${when(times[0].created_at)}${times[0].source === 'automatico' ? ', partito da solo' : ''}`;
+  return times.length === 1 ? `${name}: scaricato ${first}`
+    : `${name}: scaricato ${times.length} volte, la prima ${first}, l’ultima ${when(times.at(-1).created_at)}`;
+}
+
 async function loadInbox() {
   const when = (iso) => new Date(iso).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
-  const [requests, contacts] = await Promise.all([
+  const [requests, contacts, orders] = await Promise.all([
     supabase.from('requests').select('kind, name, email, payload, created_at', { count: 'exact' })
       .order('created_at', { ascending: false }).limit(100),
     supabase.from('contacts').select('name, email, consent_at', { count: 'exact' })
       .order('created_at', { ascending: false }).limit(100),
+    supabase.from('orders')
+      .select('email, amount_cents, created_at, withdrawal_consent_at, order_items(kind, songs(title), downloads(created_at, source))', { count: 'exact' })
+      .eq('status', 'paid').order('created_at', { ascending: false }).limit(100),
   ]);
 
   const show = (list, counter, result, toRow) => {
@@ -888,6 +902,12 @@ async function loadInbox() {
     return r.kind === 'evento'
       ? inboxRow(`${p.type || 'Evento'} · ${r.name || ''}`, [p.organization, r.email, p.phone, p.date && `per il ${p.date}`, `ricevuta ${when(r.created_at)}`].filter(Boolean).join(' · '), p.message)
       : inboxRow('Canzone su misura', `${r.email} · ricevuta ${when(r.created_at)}`, p.description);
+  });
+  show('#orders', '#ordN', orders, (o) => {
+    const euro = (o.amount_cents / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+    return inboxRow(`${o.email || 'Senza email'} · ${euro}`,
+      [`pagato ${when(o.created_at)}`, o.withdrawal_consent_at && `consenso sul recesso ${when(o.withdrawal_consent_at)}`].filter(Boolean).join(' · '),
+      o.order_items.map((item) => orderLine(item, when)).join('\n'));
   });
   show('#contacts', '#conN', contacts, (c) =>
     inboxRow(c.email, [c.name, c.consent_at && `consenso ${when(c.consent_at)}`].filter(Boolean).join(' · ')));

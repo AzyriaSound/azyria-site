@@ -1,26 +1,59 @@
 // grazie.js — conferma del pagamento, download e richiesta su misura
 import { serverText, t } from './i18n.js';
 import { supabase } from './api.js';
-import { rememberPurchase } from './owned.js';
+import { purchaseLink, rememberPurchase } from './owned.js';
 
-// Si svuota solo al ritorno da un pagamento, non riaprendo la pagina dall'account.
-function clearCart() {
-  if (!sessionStorage.getItem('azyria_checkout')) return;
+// Vero solo al ritorno da un pagamento, non riaprendo o ricaricando la pagina: allora si svuota il carrello.
+function justPaid() {
+  if (!sessionStorage.getItem('azyria_checkout')) return false;
   sessionStorage.removeItem('azyria_checkout');
   localStorage.removeItem('azyria_cart');
+  return true;
 }
 
-function downloadRow({ title: name, url }) {
+const PAUSE = 3000; // un download avviato prima che il precedente sia partito lo annullerebbe
+const say = (text) => { document.querySelector('#download-status').textContent = text; };
+
+async function download(sessionId, item, source) {
+  say(t('Preparing your download…'));
+  try {
+    location.href = await purchaseLink(sessionId, item, source);
+    say('');
+    return true;
+  } catch (err) {
+    console.warn('Download non riuscito:', err);
+    say(t('The download isn’t available right now. Try again shortly.'));
+    return false;
+  }
+}
+
+// A pagamento confermato i file si scaricano da soli, uno dopo l'altro. Se uno non parte ci sono i pulsanti.
+async function downloadAll(sessionId, items) {
+  for (const [i, item] of items.entries()) {
+    if (i) await new Promise((resolve) => setTimeout(resolve, PAUSE));
+    if (!await download(sessionId, item, 'automatico')) return;
+  }
+}
+
+function downloadRow(sessionId, item) {
   // Il server aggiunge "(strumentale)" al titolo.
-  const title = name.replace(/ \(strumentale\)$/, () => ` (${t('instrumental')})`);
+  const title = item.title.replace(/ \(strumentale\)$/, () => ` (${t('instrumental')})`);
   const li = document.createElement('li');
   li.className = 'mt-3';
-  const el = document.createElement(url ? 'a' : 'p');
-  el.className = url
-    ? 'block text-center btn-accent btn py-3 px-4'
-    : 'text-sm text-zinc-300';
-  el.textContent = url ? t('Download {title}', { title }) : t('{title}: this file isn’t available, contact us.', { title });
-  if (url) el.href = url;
+  const el = document.createElement(item.available ? 'button' : 'p');
+  if (item.available) {
+    el.type = 'button';
+    el.className = 'block w-full text-center btn-accent btn py-3 px-4 disabled:opacity-50';
+    el.textContent = t('Download {title}', { title });
+    el.addEventListener('click', async () => {
+      el.disabled = true;
+      await download(sessionId, item, 'grazie');
+      el.disabled = false;
+    });
+  } else {
+    el.className = 'text-sm text-zinc-300';
+    el.textContent = t('{title}: this file isn’t available, contact us.', { title });
+  }
   li.append(el);
   return li;
 }
@@ -50,13 +83,14 @@ export function start() {
       if (data?.status === 'paid') {
         statusEl.textContent = t('Payment confirmed!');
 
-        clearCart();
+        const automatic = justPaid();
 
         if (data.downloads.length) {
           // Così il catalogo, in questo browser, li mostra come già acquistati.
           rememberPurchase(sessionId, data.downloads.filter((d) => d.songId));
-          downloadSection.querySelector('#downloads').replaceChildren(...data.downloads.map(downloadRow));
+          downloadSection.querySelector('#downloads').replaceChildren(...data.downloads.map((d) => downloadRow(sessionId, d)));
           downloadSection.classList.remove('hidden');
+          if (automatic) downloadAll(sessionId, data.downloads.filter((d) => d.available));
         }
         window.dispatchEvent(new Event('azyria:purchase')); // il carrello aperto in questa pagina si aggiorna
         if (data.custom) {

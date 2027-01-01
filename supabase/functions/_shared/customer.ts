@@ -17,6 +17,7 @@ export async function getCustomer(
 }
 
 export type Purchase = {
+  id: string;
   kind: string;
   song_id: string | null;
   orders: { id: string; stripe_session_id: string; created_at: string };
@@ -29,7 +30,7 @@ export async function paidItems(
 ): Promise<Purchase[]> {
   const paid = () =>
     admin.from('order_items')
-      .select('kind, song_id, orders!inner(id, stripe_session_id, created_at)')
+      .select('id, kind, song_id, orders!inner(id, stripe_session_id, created_at)')
       .eq('orders.status', 'paid');
   const [byUser, byEmail] = await Promise.all([
     paid().eq('orders.user_id', customer.id),

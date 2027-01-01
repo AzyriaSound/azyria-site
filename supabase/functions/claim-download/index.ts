@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
-import { FILES, isFile, mp3Name } from '../_shared/items.ts';
+import { deliver, sourceOf } from '../_shared/delivery.ts';
+import { FILES, isFile } from '../_shared/items.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,16 +15,16 @@ function json(body: unknown, status = 200) {
 }
 
 // Chiamata dalla pagina "grazie": dice se l'ordine è pagato e cosa contiene.
-// Per ogni file acquistato restituisce anche il link firmato.
+// Con songId e kind restituisce invece il link di quel file e lo annota nel registro dei download.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
   if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
 
-  let sessionId: unknown;
+  let sessionId: unknown, songId: unknown, kind: unknown, source: unknown;
   try {
-    ({ sessionId } = await req.json());
+    ({ sessionId, songId, kind, source } = await req.json());
   } catch {
     return json({ error: 'Richiesta non valida' }, 400);
   }
@@ -39,7 +40,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('status, order_items(kind, song_id, songs(title, master_path, instrumental_path))')
+      .select('status, order_items(id, kind, song_id, songs(title, master_path, instrumental_path))')
       .eq('stripe_session_id', sessionId)
       .maybeSingle();
 
@@ -50,21 +51,24 @@ Deno.serve(async (req) => {
 
     // deno-lint-ignore no-explicit-any
     const items = order.order_items as any[];
-    const downloads = await Promise.all(items.filter((i) => isFile(i.kind)).map(async (i) => {
-      const { column, suffix } = FILES[i.kind as keyof typeof FILES];
-      const product = { kind: i.kind, songId: i.song_id };
-      const title = `${i.songs?.title ?? 'Brano'}${suffix}`;
-      const path = i.songs?.[column];
-      // Un file mancante non deve bloccare la consegna degli altri.
-      if (!path) return { ...product, title, url: null };
+    const files = items.filter((i) => isFile(i.kind));
 
-      // Firma URL (24 ore)
-      const { data: signed, error } = await supabase.storage
-        .from('masters')
-        .createSignedUrl(path, 86400, { download: mp3Name(i.songs.title, i.kind) });
-      if (error) console.error('Firma del file non riuscita:', error);
-      return { ...product, title, url: signed?.signedUrl ?? null };
-    }));
+    if (songId !== undefined) {
+      const item = files.find((i) => i.song_id === songId && i.kind === kind);
+      if (!item) return json({ error: 'Non hai acquistato questo brano' }, 403);
+      const url = await deliver(supabase, { id: item.id, kind: item.kind, songId: item.song_id }, sourceOf(source, 'grazie'));
+      return url ? json({ url }) : json({ error: 'File non disponibile' }, 404);
+    }
+
+    const downloads = files.map((i) => {
+      const { column, suffix } = FILES[i.kind as keyof typeof FILES];
+      return {
+        kind: i.kind,
+        songId: i.song_id,
+        title: `${i.songs?.title ?? 'Brano'}${suffix}`,
+        available: !!i.songs?.[column],
+      };
+    });
 
     return json({ status: 'paid', downloads, custom: items.some((i) => i.kind === 'canzone') });
   } catch (err) {

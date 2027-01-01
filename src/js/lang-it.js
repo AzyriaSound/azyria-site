@@ -103,7 +103,7 @@ export default {
   "Thank you!": "Grazie!",
   "Checking your payment…": "Verifica del pagamento in corso...",
   "Your payment is confirmed.": "Il tuo pagamento è confermato.",
-  "These links work for 24 hours. To download your songs again later,": "I link sono validi 24 ore. Per riscaricare i brani più avanti,",
+  "The download starts by itself: if it doesn’t, use the buttons. To download your songs again later,": "Il download parte da solo: se non succede, usa i pulsanti. Per riscaricare i brani più avanti,",
   "sign in to your account": "accedi al tuo account",
   "with the email you paid with.": "con la stessa email usata per il pagamento.",
   "Describe your song": "Descrivi la tua canzone",

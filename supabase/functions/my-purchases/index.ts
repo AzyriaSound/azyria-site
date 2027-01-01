@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 import { getCustomer, paidItems } from '../_shared/customer.ts';
-import { FILES, isFile, mp3Name } from '../_shared/items.ts';
+import { deliver, sourceOf } from '../_shared/delivery.ts';
+import { FILES, isFile } from '../_shared/items.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,16 +15,16 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Senza songId: elenco degli acquisti. Con songId e kind: link di download del file.
+// Senza songId: elenco degli acquisti. Con songId e kind: link di download del file, annotato nel registro.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
   if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
 
-  let songId: unknown, kind: unknown;
+  let songId: unknown, kind: unknown, source: unknown;
   try {
-    ({ songId, kind = 'download' } = await req.json());
+    ({ songId, kind = 'download', source } = await req.json());
   } catch {
     return json({ error: 'Richiesta non valida' }, 400);
   }
@@ -41,22 +42,10 @@ Deno.serve(async (req) => {
     const files = items.filter((i) => isFile(i.kind));
 
     if (songId !== undefined) {
-      if (!isFile(kind) || !files.some((i) => i.song_id === songId && i.kind === kind)) {
-        return json({ error: 'Non hai acquistato questo brano' }, 403);
-      }
-      const { column } = FILES[kind];
-      const { data: song, error } = await admin
-        .from('songs').select('title, master_path, instrumental_path').eq('id', songId).maybeSingle();
-      if (error) throw error;
-      const path = song?.[column];
-      if (!path) return json({ error: 'File non disponibile' }, 404);
-
-      // Un'ora basta: il link si può richiedere di nuovo quando serve.
-      const { data: signed, error: signErr } = await admin.storage
-        .from('masters')
-        .createSignedUrl(path, 3600, { download: mp3Name(song.title, kind) });
-      if (signErr) throw signErr;
-      return json({ url: signed.signedUrl });
+      const item = files.find((i) => i.song_id === songId && i.kind === kind);
+      if (!item || !isFile(item.kind)) return json({ error: 'Non hai acquistato questo brano' }, 403);
+      const url = await deliver(admin, { id: item.id, kind: item.kind, songId: item.song_id! }, sourceOf(source, 'account'));
+      return url ? json({ url }) : json({ error: 'File non disponibile' }, 404);
     }
 
     const songIds = [...new Set(files.map((i) => i.song_id))];
